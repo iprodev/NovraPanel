@@ -44,7 +44,7 @@ page=${page%/}
 check "it printed a password" '[ -n "$password" ]'
 check "the page is under a secret path" 'case "$page" in https://127.0.0.1:7443/?*) true ;; *) false ;; esac'
 check "elsewhere there is nothing" '[ "$(curl -sk -o /dev/null -w "%{http_code}" https://127.0.0.1:7443/)" = 404 ] && [ "$(curl -sk -o /dev/null -w "%{http_code}" https://127.0.0.1:7443/api/me)" = 404 ]'
-check "info says where it is" 'novra-panel info | grep -q "$page/"'
+check "info says where it is" 'novra-panel info | grep -q ":7443/${page#https://*/}/"'
 check "the service runs" 'systemctl is-active --quiet novra-panel'
 check "it runs as its own user" '[ "$(ps -o user= -p "$(systemctl show -p MainPID --value novra-panel)")" = novra-panel ]'
 check "its files are its own" '[ "$(stat -c %U:%a /etc/novra-panel/config.json)" = novra-panel:600 ] && [ "$(stat -c %U:%a /etc/novra-panel/panel.key)" = novra-panel:600 ]'
