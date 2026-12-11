@@ -3,7 +3,8 @@
 #
 # The installer, run for real on a machine that is there to try it (CI):
 # the panel is installed, signed in to, installed again, given a new
-# password, and removed. Run as root, with the program built in bin/.
+# password, given a real Novra server (the newest release) by its line,
+# made to add a user to it, and removed. Run as root, with the program built in bin/.
 # What check is given is run with eval, after the variables it names are
 # set: single quotes are meant.
 # shellcheck disable=SC2016,SC2034
@@ -12,7 +13,12 @@ set -eu
 [ "$(id -u)" = 0 ] || { echo "run it as root" >&2; exit 1; }
 [ ! -e /etc/novra-panel ] || { echo "/etc/novra-panel is here already: not a machine to try this on" >&2; exit 1; }
 work=$(mktemp -d)
-trap 'sh install.sh -uninstall -purge > /dev/null 2>&1 || true; rm -rf "$work"' EXIT
+cleanup() {
+	[ ! -e "$work/server-install.sh" ] || sh "$work/server-install.sh" -uninstall -purge > /dev/null 2>&1 || true
+	sh install.sh -uninstall -purge > /dev/null 2>&1 || true
+	rm -rf "$work"
+}
+trap cleanup EXIT
 
 check() {
 	if ! eval "$2"; then
@@ -60,6 +66,29 @@ new=$(sed -n 's/^password: //p' "$work/pw")
 check "the file keeps its owner" '[ "$(stat -c %U /etc/novra-panel/config.json)" = novra-panel ]'
 check "the old password no longer signs in" '[ "$(signin "$password")" = 401 ]'
 check "the new one does" '[ "$(signin "$new")" = 200 ]'
+
+echo "— a Novra server, added by its line"
+# The newest release of NovraServer, installed as its own installer does,
+# with its API for the panel; the panel is given its line.
+server=https://github.com/iprodev/NovraServer/releases/latest/download
+curl -fsSL --retry 3 -o "$work/server-install.sh" "$server/install.sh"
+sh "$work/server-install.sh" -panel 8090 -user hemn > "$work/server-out"
+line=$(grep -oE 'novra-api://[^ ]+' "$work/server-out" | head -n 1)
+check "the server printed a line for the panel" '[ -n "$line" ]'
+sh install.sh -binary bin/novra-panel -add "$line" > "$work/out3"
+cat "$work/out3"
+check "the panel added it" 'grep -q "added" "$work/out3"'
+check "signed in again" '[ "$(signin "$new")" = 200 ]'
+curl -sk -b "$work/cookies" "$page/api/servers" > "$work/servers"
+cat "$work/servers"; echo
+check "the server answers the panel" 'grep -q "\"users\":1" "$work/servers" && ! grep -q "\"error\"" "$work/servers"'
+id=$(sed -n 's/.*"id":"\([0-9a-f]*\)".*/\1/p' "$work/servers" | head -n 1)
+code=$(curl -sk -o "$work/user" -w '%{http_code}' -b "$work/cookies" -H 'Content-Type: application/json' -H 'X-Novra-Panel: 1' \
+	--data '{"name":"ali","quota":"10GB","days":30}' "$page/api/servers/$id/users")
+cat "$work/user"; echo
+check "a user is added through the panel, with a link" '[ "$code" = 201 ] && grep -q "\"link\":\"novra://" "$work/user"'
+check "the server has the user" 'novra-server user list | grep -q "^ali "'
+sh "$work/server-install.sh" -uninstall -purge > /dev/null
 
 echo "— removed"
 sh install.sh -uninstall -purge
