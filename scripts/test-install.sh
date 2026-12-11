@@ -29,7 +29,7 @@ check() {
 	echo "ok: $1"
 }
 
-page=https://127.0.0.1:7443
+page=
 signin() {
 	curl -sk -o "$work/me" -w '%{http_code}' -c "$work/cookies" -H 'Content-Type: application/json' -H 'X-Novra-Panel: 1' \
 		--data "{\"name\":\"admin\",\"password\":\"$1\"}" "$page/api/login"
@@ -39,7 +39,12 @@ echo "— a first installation"
 sh install.sh -binary bin/novra-panel -name 127.0.0.1 > "$work/out"
 cat "$work/out"
 password=$(sed -n 's/^ *password: //p' "$work/out")
+page=$(sed -n 's/^ *address: *//p' "$work/out" | head -n 1)
+page=${page%/}
 check "it printed a password" '[ -n "$password" ]'
+check "the page is under a secret path" 'case "$page" in https://127.0.0.1:7443/?*) true ;; *) false ;; esac'
+check "elsewhere there is nothing" '[ "$(curl -sk -o /dev/null -w "%{http_code}" https://127.0.0.1:7443/)" = 404 ] && [ "$(curl -sk -o /dev/null -w "%{http_code}" https://127.0.0.1:7443/api/me)" = 404 ]'
+check "info says where it is" 'novra-panel info | grep -q "$page/"'
 check "the service runs" 'systemctl is-active --quiet novra-panel'
 check "it runs as its own user" '[ "$(ps -o user= -p "$(systemctl show -p MainPID --value novra-panel)")" = novra-panel ]'
 check "its files are its own" '[ "$(stat -c %U:%a /etc/novra-panel/config.json)" = novra-panel:600 ] && [ "$(stat -c %U:%a /etc/novra-panel/panel.key)" = novra-panel:600 ]'
@@ -88,6 +93,11 @@ code=$(curl -sk -o "$work/user" -w '%{http_code}' -b "$work/cookies" -H 'Content
 cat "$work/user"; echo
 check "a user is added through the panel, with a link" '[ "$code" = 201 ] && grep -q "\"link\":\"novra://" "$work/user"'
 check "the server has the user" 'novra-server user list | grep -q "^ali "'
+code=$(curl -sk -o "$work/routing" -w '%{http_code}' -b "$work/cookies" -X PUT -H 'Content-Type: application/json' -H 'X-Novra-Panel: 1' \
+	--data '{"outbounds":[{"tag":"lightwarp","type":"socks5","servers":["127.0.0.1:1080"]}],"rules":[{"domain_suffix":["openai.com"],"outbound":"lightwarp"}]}' \
+	"$page/api/servers/$id/routing")
+cat "$work/routing"; echo
+check "the routing is changed through the panel" '[ "$code" = 200 ] && novra-server routing show | grep -q "openai.com -> lightwarp"'
 sh "$work/server-install.sh" -uninstall -purge > /dev/null
 
 echo "— removed"

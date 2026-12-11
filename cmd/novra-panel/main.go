@@ -30,13 +30,28 @@ var (
 )
 
 const usage = `usage:
+  novra-panel
+      at a terminal, the menu: the port, the secret path, who signs in, a
+      certificate, the service
+  novra-panel menu [-config FILE]
   novra-panel version
-  novra-panel init [-config FILE] [-listen ADDR] [-name NAME...] [-admin NAME] [-plain]
+  novra-panel init [-config FILE] [-listen ADDR] [-path PATH|random] [-name NAME...] [-admin NAME]
+                   [-password PASS] [-plain]
       write a first configuration: the page over HTTPS on -listen (:7443),
-      with a certificate of the panel's own for the names and addresses
-      -name (this machine's, if none), and one who signs in, -admin
-      (admin), whose password it prints. With -plain the page is plain
-      HTTP, on the loopback alone, for a proxy in front that adds TLS
+      under the secret path -path (none if not given), with a certificate
+      of the panel's own for the names and addresses -name (this
+      machine's, if none), and one who signs in, -admin (admin), with the
+      password -password or one made at random, which it prints. With
+      -plain the page is plain HTTP, on the loopback alone, for a proxy in
+      front that adds TLS
+  novra-panel info [-config FILE]
+      where the page is, and who signs in
+  novra-panel set [-port PORT] [-path PATH|random|/] [-admin NAME] [-password] [-config FILE]
+      change the port, the secret path, the name, or make a new password
+  novra-panel cert get NAME|IP [-challenge http|webroot|tls] [-webroot DIR] [-email E] [-config FILE]
+  novra-panel cert list | renew [-force]
+      a certificate from Let's Encrypt for the page, for its domain name or
+      this machine's IP address (short-lived); the running panel renews it
   novra-panel run [-config FILE] [-v]
       serve the panel (/etc/novra-panel/config.json unless -config names
       another)
@@ -83,6 +98,10 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 
 func dispatch(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	if len(args) == 0 {
+		// At a terminal, the menu; otherwise what the commands are.
+		if terminal(os.Stdin) && terminal(os.Stdout) {
+			return menuCmd(ctx, nil, os.Stdin, stdout, stderr)
+		}
 		return usageError{}
 	}
 	cmd, args := args[0], args[1:]
@@ -100,6 +119,14 @@ func dispatch(ctx context.Context, args []string, stdout, stderr io.Writer) erro
 		return addCmd(ctx, args, stdout)
 	case "servers":
 		return serversCmd(args, stdout)
+	case "info":
+		return infoCmd(args, stdout)
+	case "set":
+		return setCmd(args, stdout)
+	case "cert":
+		return certCmd(ctx, args, stdout, stderr)
+	case "menu":
+		return menuCmd(ctx, args, os.Stdin, stdout, stderr)
 	case "help", "-h", "--help":
 		_, err := fmt.Fprint(stdout, usage)
 		return err
@@ -142,6 +169,8 @@ func initCmd(args []string, stdout io.Writer) error {
 	listen := fs.String("listen", "", "")
 	admin := fs.String("admin", "admin", "")
 	plain := fs.Bool("plain", false, "")
+	base := fs.String("path", "", "")
+	given := fs.String("password", "", "")
 	var hosts names
 	fs.Var(&hosts, "name", "")
 	if rest, err := parse(fs, args); err != nil {
@@ -158,12 +187,24 @@ func initCmd(args []string, stdout io.Writer) error {
 			*listen = "127.0.0.1:7080"
 		}
 	}
-	password := panel.NewPassword()
+	password := *given
+	if password == "" {
+		password = panel.NewPassword()
+	} else if len(password) < 10 {
+		return bad("-password: 10 letters at least")
+	}
 	hash, err := panel.HashPassword(password)
 	if err != nil {
 		return err
 	}
 	c := &panel.Config{Listen: *listen, Admin: panel.Admin{Name: *admin, Hash: hash}, Servers: "servers.json"}
+	switch strings.Trim(*base, "/") {
+	case "":
+	case "random":
+		c.BasePath = panel.NewBasePath()
+	default:
+		c.BasePath = "/" + strings.Trim(*base, "/") + "/"
+	}
 	if !*plain {
 		c.TLS = &panel.TLS{Cert: "panel.crt", Key: "panel.key"}
 	}
@@ -203,7 +244,7 @@ func initCmd(args []string, stdout io.Writer) error {
 	if c.TLS == nil {
 		host, _, _ = net.SplitHostPort(c.Listen)
 	}
-	fmt.Fprintf(stdout, "address:  %s://%s/\n", scheme, net.JoinHostPort(host, port))
+	fmt.Fprintf(stdout, "address:  %s://%s%s\n", scheme, net.JoinHostPort(host, port), c.Base())
 	fmt.Fprintf(stdout, "name:     %s\n", c.Admin.Name)
 	fmt.Fprintf(stdout, "password: %s\n", password)
 	if fingerprint != "" {

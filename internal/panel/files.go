@@ -53,3 +53,15 @@ func writeNew(path string, b []byte) error {
 	}
 	return f.Close()
 }
+
+// SameOwner gives path the owner and group of like, as root may: the files
+// a command makes for the panel are the panel's.
+func SameOwner(path, like string) {
+	fi, err := os.Stat(like)
+	if err != nil {
+		return
+	}
+	if uid, gid := ownerOf(fi); uid >= 0 {
+		os.Chown(path, uid, gid)
+	}
+}

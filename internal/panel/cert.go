@@ -18,6 +18,8 @@ import (
 	"os"
 	"strings"
 	"time"
+
+	"github.com/iprodev/novracore/certs"
 )
 
 // MakeCertificate makes a certificate of the panel's own, for names (and
@@ -100,4 +102,14 @@ func Fingerprint(cert tls.Certificate) string {
 		b.WriteString(h[i : i+2])
 	}
 	return b.String()
+}
+
+// CertsDir is where, beside the configuration, the certificates the panel
+// gets from Let's Encrypt are kept; the running panel renews them.
+const CertsDir = "certs"
+
+// hasCertificates reports whether dir holds certificates to renew.
+func hasCertificates(dir string) bool {
+	list, err := certs.List(dir)
+	return err == nil && len(list) > 0
 }

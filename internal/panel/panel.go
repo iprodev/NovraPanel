@@ -15,10 +15,13 @@ import (
 	"net/http"
 	"net/url"
 	"path"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
 	"unicode/utf8"
+
+	"github.com/iprodev/novracore/certs"
 )
 
 // Panel serves the page and the API the page uses.
@@ -76,13 +79,23 @@ func (p *Panel) Run(ctx context.Context) error {
 	}
 	over := "HTTP"
 	if c.TLS != nil {
-		cert, err := EnsureCertificate(beside(p.config.path, c.TLS.Cert), beside(p.config.path, c.TLS.Key), nil)
+		certFile, keyFile := beside(p.config.path, c.TLS.Cert), beside(p.config.path, c.TLS.Key)
+		if _, err := EnsureCertificate(certFile, keyFile, nil); err != nil {
+			ln.Close()
+			return fmt.Errorf("the page's certificate: %w", err)
+		}
+		// Read again as it changes: renewed by the panel, or by certbot.
+		r, err := certs.NewReloader(certFile, keyFile)
 		if err != nil {
 			ln.Close()
 			return fmt.Errorf("the page's certificate: %w", err)
 		}
-		ln = tls.NewListener(ln, &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS12})
-		over = "HTTPS, certificate " + Fingerprint(cert)
+		ln = tls.NewListener(ln, &tls.Config{GetCertificate: r.GetCertificate, MinVersion: tls.VersionTLS12})
+		over = "HTTPS, certificate " + Fingerprint(*r.Certificate())
+	}
+	// Certificates the panel got from Let's Encrypt are renewed by it.
+	if dir := filepath.Join(filepath.Dir(p.config.path), CertsDir); hasCertificates(dir) {
+		go certs.Keep(ctx, dir, certs.Options{}, p.log.With("component", "certs"))
 	}
 	srv := &http.Server{
 		Handler:           p.Handler(),
@@ -92,7 +105,7 @@ func (p *Panel) Run(ctx context.Context) error {
 		IdleTimeout:       2 * time.Minute,
 		ErrorLog:          slog.NewLogLogger(p.log.Handler(), slog.LevelDebug),
 	}
-	p.log.Info("NovraPanel", "listen", ln.Addr().String(), "over", over, "version", p.version)
+	p.log.Info("NovraPanel", "listen", ln.Addr().String(), "path", c.Base(), "over", over, "version", p.version)
 	done := make(chan error, 1)
 	go func() { done <- srv.Serve(ln) }()
 	select {
@@ -123,8 +136,47 @@ func (p *Panel) Handler() http.Handler {
 	mux.HandleFunc("GET /api/servers/{id}/users/{name}", p.signedIn(p.forward("/api/users/", "name")))
 	mux.HandleFunc("PATCH /api/servers/{id}/users/{name}", p.signedIn(p.forward("/api/users/", "name")))
 	mux.HandleFunc("DELETE /api/servers/{id}/users/{name}", p.signedIn(p.forward("/api/users/", "name")))
+	mux.HandleFunc("GET /api/servers/{id}/routing", p.signedIn(p.forward("/api/routing", "")))
+	mux.HandleFunc("PUT /api/servers/{id}/routing", p.signedIn(p.forward("/api/routing", "")))
 	mux.HandleFunc("GET /", p.page)
-	return guard(mux)
+	return guard(p.underBase(mux))
+}
+
+// underBase serves h under the page's secret path, read as the
+// configuration now has it; anything else is not found, as on a machine
+// with no panel. The path without its last slash is sent to it.
+func (p *Panel) underBase(h http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		base := "/"
+		if c, err := p.config.get(); err == nil {
+			base = c.Base()
+		}
+		if base == "/" {
+			h.ServeHTTP(w, r)
+			return
+		}
+		if r.URL.Path == strings.TrimSuffix(base, "/") {
+			http.Redirect(w, r, base, http.StatusMovedPermanently)
+			return
+		}
+		rest, ok := strings.CutPrefix(r.URL.Path, base)
+		if !ok {
+			http.NotFound(w, r)
+			return
+		}
+		r2 := r.Clone(r.Context())
+		r2.URL.Path = "/" + rest
+		r2.URL.RawPath = ""
+		h.ServeHTTP(w, r2)
+	})
+}
+
+// cookiePath is where the sign-in's cookie is sent: the page's path.
+func (p *Panel) cookiePath() string {
+	if c, err := p.config.get(); err == nil {
+		return c.Base()
+	}
+	return "/"
 }
 
 // guard sets what every answer says about itself, and turns away a
@@ -249,7 +301,7 @@ func (p *Panel) login(w http.ResponseWriter, r *http.Request) {
 	}
 	token := p.signIns.succeed(addr, c.Admin.Hash)
 	http.SetCookie(w, &http.Cookie{
-		Name: cookieName, Value: token, Path: "/", HttpOnly: true, Secure: r.TLS != nil,
+		Name: cookieName, Value: token, Path: p.cookiePath(), HttpOnly: true, Secure: r.TLS != nil,
 		SameSite: http.SameSiteStrictMode, MaxAge: int(sessionLife.Seconds()),
 	})
 	p.log.Info("signed in", "from", addr)
@@ -260,7 +312,7 @@ func (p *Panel) logout(w http.ResponseWriter, r *http.Request) {
 	if ck, err := r.Cookie(cookieName); err == nil {
 		p.signIns.end(ck.Value)
 	}
-	http.SetCookie(w, &http.Cookie{Name: cookieName, Value: "", Path: "/", HttpOnly: true, Secure: r.TLS != nil, SameSite: http.SameSiteStrictMode, MaxAge: -1})
+	http.SetCookie(w, &http.Cookie{Name: cookieName, Value: "", Path: p.cookiePath(), HttpOnly: true, Secure: r.TLS != nil, SameSite: http.SameSiteStrictMode, MaxAge: -1})
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -308,7 +360,7 @@ func (p *Panel) password(w http.ResponseWriter, r *http.Request) {
 	// This sign-in goes on under the new password; every other ends.
 	token := p.signIns.succeed(addr, hash)
 	http.SetCookie(w, &http.Cookie{
-		Name: cookieName, Value: token, Path: "/", HttpOnly: true, Secure: r.TLS != nil,
+		Name: cookieName, Value: token, Path: p.cookiePath(), HttpOnly: true, Secure: r.TLS != nil,
 		SameSite: http.SameSiteStrictMode, MaxAge: int(sessionLife.Seconds()),
 	})
 	p.log.Info("the password was changed", "from", addr)
@@ -507,7 +559,7 @@ func (p *Panel) forward(base, param string) http.HandlerFunc {
 			target += url.PathEscape(r.PathValue(param))
 		}
 		var body any
-		if r.Method == http.MethodPost || r.Method == http.MethodPatch {
+		if r.Method == http.MethodPost || r.Method == http.MethodPatch || r.Method == http.MethodPut {
 			var raw json.RawMessage
 			if !readJSON(w, r, &raw) {
 				return
@@ -520,7 +572,11 @@ func (p *Panel) forward(base, param string) http.HandlerFunc {
 			return
 		}
 		if r.Method != http.MethodGet {
-			p.log.Info("a user was changed", "server", sv.Name, "how", r.Method, "user", r.PathValue(param))
+			if base == "/api/routing" {
+				p.log.Info("the routing was changed", "server", sv.Name)
+			} else {
+				p.log.Info("a user was changed", "server", sv.Name, "how", r.Method, "user", r.PathValue(param))
+			}
 		}
 		switch {
 		case out == nil:

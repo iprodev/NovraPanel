@@ -16,6 +16,9 @@ const keep: Plugin = {
 // inlined: the panel's Content-Security-Policy allows its own files alone.
 export default defineConfig({
   plugins: [react(), keep],
+  // Relative, so that the page works under the secret path the panel
+  // serves it at.
+  base: "./",
   build: {
     outDir: "dist",
     emptyOutDir: true,

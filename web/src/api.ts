@@ -63,6 +63,35 @@ export interface UserChange {
   new_key?: boolean;
 }
 
+// A server's routing, as Xray's: rules send destinations to an outbound —
+// direct, block, or one of the proxies — and the rest go to the default.
+export interface Outbound {
+  tag: string;
+  type: "socks5" | "http";
+  servers: string[];
+  username?: string;
+  password?: string;
+}
+
+export interface Rule {
+  domain?: string[];
+  domain_suffix?: string[];
+  ip?: string[];
+  list?: string[];
+  port?: string[];
+  network?: string;
+  protocol?: string[];
+  outbound: string;
+}
+
+export interface Routing {
+  rules?: Rule[];
+  default?: string;
+  domain_strategy?: string;
+  lists?: Record<string, string>;
+  outbounds?: Outbound[];
+}
+
 export interface Me {
   name: string;
   version: string;
@@ -85,6 +114,8 @@ export function onSignedOut(fn: () => void) {
   signedOut = fn;
 }
 
+// Paths are relative to the page, which may be under a secret path of its
+// own: "api/me" is the API beside the page, wherever that is.
 async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
   const headers: Record<string, string> = { "X-Novra-Panel": "1" };
   if (body !== undefined) headers["Content-Type"] = "application/json";
@@ -110,7 +141,7 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
   }
   if (!resp.ok) {
     const e = (data ?? {}) as { error?: string; wait?: number; from?: string };
-    if (resp.status === 401 && path !== "/api/login" && path !== "/api/password") signedOut();
+    if (resp.status === 401 && path !== "api/login" && path !== "api/password") signedOut();
     throw new ApiError(resp.status, e.error ?? resp.statusText, e.wait ?? 0, e.from === "server");
   }
   return data as T;
@@ -119,22 +150,25 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
 const enc = encodeURIComponent;
 
 export const api = {
-  me: () => call<Me>("GET", "/api/me"),
-  login: (name: string, password: string) => call<Me>("POST", "/api/login", { name, password }),
-  logout: () => call<void>("POST", "/api/logout"),
-  password: (old: string, next: string) => call<void>("POST", "/api/password", { old, new: next }),
+  me: () => call<Me>("GET", "api/me"),
+  login: (name: string, password: string) => call<Me>("POST", "api/login", { name, password }),
+  logout: () => call<void>("POST", "api/logout"),
+  password: (old: string, next: string) => call<void>("POST", "api/password", { old, new: next }),
 
-  servers: () => call<ServerView[]>("GET", "/api/servers"),
-  server: (id: string) => call<ServerView>("GET", `/api/servers/${enc(id)}`),
-  addServer: (line: string, name: string) => call<ServerView>("POST", "/api/servers", { line, name }),
-  renameServer: (id: string, name: string) => call<ServerView>("PATCH", `/api/servers/${enc(id)}`, { name }),
-  newLine: (id: string, line: string) => call<ServerView>("PATCH", `/api/servers/${enc(id)}`, { line }),
-  removeServer: (id: string) => call<void>("DELETE", `/api/servers/${enc(id)}`),
+  servers: () => call<ServerView[]>("GET", "api/servers"),
+  server: (id: string) => call<ServerView>("GET", `api/servers/${enc(id)}`),
+  addServer: (line: string, name: string) => call<ServerView>("POST", "api/servers", { line, name }),
+  renameServer: (id: string, name: string) => call<ServerView>("PATCH", `api/servers/${enc(id)}`, { name }),
+  newLine: (id: string, line: string) => call<ServerView>("PATCH", `api/servers/${enc(id)}`, { line }),
+  removeServer: (id: string) => call<void>("DELETE", `api/servers/${enc(id)}`),
 
-  users: (id: string) => call<User[]>("GET", `/api/servers/${enc(id)}/users`),
-  user: (id: string, name: string) => call<User>("GET", `/api/servers/${enc(id)}/users/${enc(name)}`),
-  addUser: (id: string, u: NewUser) => call<User>("POST", `/api/servers/${enc(id)}/users`, u),
+  users: (id: string) => call<User[]>("GET", `api/servers/${enc(id)}/users`),
+  user: (id: string, name: string) => call<User>("GET", `api/servers/${enc(id)}/users/${enc(name)}`),
+  addUser: (id: string, u: NewUser) => call<User>("POST", `api/servers/${enc(id)}/users`, u),
   changeUser: (id: string, name: string, c: UserChange) =>
-    call<User>("PATCH", `/api/servers/${enc(id)}/users/${enc(name)}`, c),
-  removeUser: (id: string, name: string) => call<void>("DELETE", `/api/servers/${enc(id)}/users/${enc(name)}`),
+    call<User>("PATCH", `api/servers/${enc(id)}/users/${enc(name)}`, c),
+  removeUser: (id: string, name: string) => call<void>("DELETE", `api/servers/${enc(id)}/users/${enc(name)}`),
+
+  routing: (id: string) => call<Routing>("GET", `api/servers/${enc(id)}/routing`),
+  setRouting: (id: string, r: Routing) => call<Routing>("PUT", `api/servers/${enc(id)}/routing`, r),
 };

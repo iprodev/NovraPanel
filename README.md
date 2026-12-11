@@ -5,8 +5,10 @@
 A web page from which the users of several [Novra](https://github.com/iprodev/Novra)
 servers are managed: whether each server answers, its figures, and its users,
 who are added (their link and its QR code at once), given more days or
-another quota, turned off and on, given a new link, and removed. In Persian
-and English, made for a phone first.
+another quota, turned off and on, given a new link, and removed; and each
+server's routing, which sites go through a proxy (LightWarp's WARP pool, say),
+which nowhere, and which directly. In Persian and English, made for a phone
+first.
 
 It reaches each server through the server's own management API, over HTTPS,
 trusting the one certificate the server named; the page never sees a
@@ -20,14 +22,24 @@ On a Linux machine with systemd (the machine of one of the servers will do):
 curl -fsSL https://github.com/iprodev/NovraPanel/releases/latest/download/install.sh | sudo sh
 ```
 
-It prints the page's address, the name to sign in with, and the password.
-The page has a certificate of its own, so the browser warns the first time;
+At a terminal it asks, as 3x-ui's does: the page's port (7443, or a free one
+where that is taken), its secret path (one at random if you give none), the
+name and password to sign in with, and its certificate: the panel's own, or
+one from Let's Encrypt for a domain that points to the machine or for the
+machine's IP address, which the panel renews. Then it prints the page's
+address, with its path: anywhere else the machine answers that there is
+nothing. With the panel's own certificate the browser warns the first time;
 the installer prints its fingerprint, to compare with what the browser
-shows. Open TCP port 7443 to the machine.
+shows. Open the page's TCP port to the machine.
 
-`install.sh -help` lists the options: `-listen` for another address, `-name`
-for a name the page is reached by, `-add` to add a server at once, and
-`-uninstall`.
+`install.sh -help` lists the options, which say the same without questions:
+`-listen`, `-path`, `-admin`, `-le NAME|IP` (with `-webroot DIR` where port
+80 has a website), `-name` for a name the page is reached by, `-add` to add a
+server at once, `-yes`, and `-uninstall`.
+
+Afterwards `novra-panel`, alone at a terminal, opens a menu: the address and
+the name, a new port, path, name or password, a certificate from Let's
+Encrypt, the servers, a restart, the log, an update, uninstalling.
 
 ## Adding a server
 
@@ -45,20 +57,34 @@ so keep it to yourself. A server installed with `install.sh -panel 8090`
 prints the line at the end. If the server's API is moved or its token
 changed, give the panel its new line (the server's menu, *Give a new line*).
 
+A server's *Routing* (NovraServer v0.23.0 or newer) has its proxies, SOCKS5
+or HTTP, each with one address or several used in turn; its rules, which
+send sites (a domain and the names under it, or a list such as
+`geosite:netflix`), addresses (or `geoip:ir`), ports or a network to a proxy,
+directly, or nowhere, the first that fits deciding; and where everything
+else goes. It is saved whole, and the server takes it at once.
+
 ## Commands
 
 ```
-novra-panel init [-config FILE] [-listen ADDR] [-name NAME...] [-admin NAME] [-plain]
+novra-panel                             the menu, at a terminal
+novra-panel init [-config FILE] [-listen ADDR] [-path PATH|random] [-name NAME...] [-admin NAME]
+                 [-password PASS] [-plain]
 novra-panel run [-config FILE] [-v]
+novra-panel info                        where the page is, and who signs in
+novra-panel set [-port P] [-path PATH|random|/] [-admin NAME] [-password]
+novra-panel cert get NAME|IP [-challenge http|webroot|tls] [-webroot DIR]
+novra-panel cert list | renew [-force]
 novra-panel password [-config FILE]     a new password, printed; every sign-in ends
 novra-panel add LINE [-name NAME]       add a server by its line
 novra-panel servers                     the servers in the panel
 ```
 
 The configuration is `/etc/novra-panel/config.json`: where the page answers,
-its certificate (`panel.crt`, `panel.key`), the one who signs in (a bcrypt
-hash of the password), and the file the servers are kept in
-(`servers.json`). With `-plain` the page is plain HTTP on the loopback, for a
+its secret path (`base_path`), its certificate (`panel.crt`, `panel.key`, or
+one from Let's Encrypt in `certs/`, read again as it is renewed), the one who
+signs in (a bcrypt hash of the password), and the file the servers are kept
+in (`servers.json`). With `-plain` the page is plain HTTP on the loopback, for a
 proxy in front of it that adds TLS; a password is never sent in the clear on
 another address.
 

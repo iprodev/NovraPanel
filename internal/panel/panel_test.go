@@ -498,3 +498,81 @@ func TestConfig(t *testing.T) {
 		t.Errorf("a new password: %q", p)
 	}
 }
+
+// Under a secret path the page and its API answer there alone; elsewhere
+// is not found, as on a machine with no panel. The path changes while the
+// panel runs.
+func TestBasePath(t *testing.T) {
+	tp := newPanel(t)
+	if err := tp.config.change(func(c *Config) { c.BasePath = "/s3cr3tpath/" }); err != nil {
+		t.Fatal(err)
+	}
+	get := func(path string) (int, string) {
+		c := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+		resp, err := c.Get(tp.srv.URL + path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		data, _ := io.ReadAll(resp.Body)
+		return resp.StatusCode, string(data) + resp.Header.Get("Location")
+	}
+	for path, want := range map[string]int{
+		"/": 404, "/index.html": 404, "/api/me": 404, "/assets/app-1.js": 404, "/other/": 404,
+		"/s3cr3tpath/": 200, "/s3cr3tpath/assets/app-1.js": 200, "/s3cr3tpath": 301,
+	} {
+		if code, body := get(path); code != want {
+			t.Errorf("%s: %d, want %d (%s)", path, code, want, body)
+		}
+	}
+	if _, body := get("/"); strings.Contains(body, "NovraPanel") {
+		t.Error("the root names the panel")
+	}
+	b := tp.browser(t)
+	b.base += "/s3cr3tpath"
+	b.signIn()
+	var me struct{ Name string }
+	if code := b.call("GET", "/api/me", nil, &me); code != http.StatusOK || me.Name != "admin" {
+		t.Errorf("signed in under the path: %d %+v", code, me)
+	}
+	u, _ := url.Parse(tp.srv.URL + "/s3cr3tpath/")
+	for _, ck := range b.c.Jar.Cookies(u) {
+		if ck.Name == cookieName && ck.Path != "" && ck.Path != "/s3cr3tpath/" {
+			t.Errorf("the cookie's path: %q", ck.Path)
+		}
+	}
+	for _, bad := range []string{"/api/", "/a b/", "/x/y/"} {
+		c := &Config{Listen: "127.0.0.1:1", Admin: Admin{Name: "a", Hash: "$2a$10$abcdefghijklmnopqrstuuJ8y2v7c2n2X0eS0fVcwXg7tq1cEo3y"}, Servers: "s.json", BasePath: bad}
+		if err := c.Validate(); err == nil {
+			t.Errorf("the path %q was taken", bad)
+		}
+	}
+}
+
+// A server's routing, read and changed through the panel.
+func TestRoutingThroughThePanel(t *testing.T) {
+	line, _ := novraServer(t)
+	tp := newPanel(t)
+	b := tp.browser(t)
+	b.signIn()
+	var sv serverView
+	if code := b.call("POST", "/api/servers", map[string]string{"line": line}, &sv); code != http.StatusCreated {
+		t.Fatalf("adding: %d", code)
+	}
+	var r server.Routing
+	if code := b.call("GET", "/api/servers/"+sv.ID+"/routing", nil, &r); code != http.StatusOK || len(r.Rules) != 0 {
+		t.Fatalf("the routing: %d %+v", code, r)
+	}
+	want := server.Routing{
+		Outbounds: []server.Outbound{{Tag: "lightwarp", Type: server.OutboundSOCKS5, Servers: []string{"127.0.0.1:1080"}}},
+		Rules:     []server.RoutingRule{{DomainSuffix: []string{"openai.com"}, Outbound: "lightwarp"}},
+		Default:   server.OutboundDirect,
+	}
+	if code := b.call("PUT", "/api/servers/"+sv.ID+"/routing", want, &r); code != http.StatusOK || len(r.Rules) != 1 || r.Outbounds[0].Tag != "lightwarp" {
+		t.Fatalf("changing it: %d %+v", code, r)
+	}
+	var fl failure
+	if code := b.call("PUT", "/api/servers/"+sv.ID+"/routing", server.Routing{Default: "nowhere"}, &fl); code < 400 || !strings.Contains(fl.Error, "nowhere") {
+		t.Errorf("a routing the server refuses: %d %+v", code, fl)
+	}
+}

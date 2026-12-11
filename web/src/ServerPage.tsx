@@ -9,6 +9,7 @@ import * as fmt from "./format";
 import { Figure } from "./Servers";
 import { Confirm, Ends, ErrorLine, Field, LinkBox, Meter, Qr, Sheet, StateWord, useErrorText, useLang } from "./ui";
 import { UserSheet } from "./UserSheet";
+import { RoutingSheet } from "./Routing";
 
 export function ServerPage({ id, user }: { id: string; user?: string }) {
   const { lang, t } = useLang();
@@ -20,6 +21,7 @@ export function ServerPage({ id, user }: { id: string; user?: string }) {
   const [adding, setAdding] = useState(false);
   const [added, setAdded] = useState<User | null>(null);
   const [managing, setManaging] = useState(false);
+  const [routing, setRouting] = useState(false);
   const [busy, setBusy] = useState(false);
   const [updated, setUpdated] = useState<Date | null>(null);
 
@@ -80,6 +82,9 @@ export function ServerPage({ id, user }: { id: string; user?: string }) {
             <svg viewBox="0 0 24 24" aria-hidden="true" className={busy ? "spin" : undefined}>
               <path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v4h-4" />
             </svg>
+          </button>
+          <button className="ghost" onClick={() => setRouting(true)} disabled={!server || !!server.error}>
+            {t("routing")}
           </button>
           <button className="icon ghost" onClick={() => setManaging(true)} aria-label={t("settings")}>
             <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -191,6 +196,7 @@ export function ServerPage({ id, user }: { id: string; user?: string }) {
           }}
         />
       )}
+      {routing && server && <RoutingSheet serverId={id} serverName={server.name} onClose={() => setRouting(false)} />}
       {managing && server && (
         <ManageServer
           server={server}

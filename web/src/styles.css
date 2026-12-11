@@ -974,3 +974,90 @@ code {
     transition-duration: 1ms !important;
   }
 }
+
+/* The routing: its parts, each a list of what it holds. */
+.routing-part {
+  display: grid;
+  gap: 10px;
+  padding-block: 14px;
+  border-block-start: 1px solid var(--line);
+}
+
+.part-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.part-head h3 {
+  font-size: 1rem;
+}
+
+.plain-list {
+  list-style: none;
+  display: grid;
+  gap: 8px;
+  padding: 0;
+  margin: 0;
+}
+
+.plain-list .item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1.5px solid var(--line);
+  border-radius: 10px;
+}
+
+.plain-list .item > div:first-child {
+  min-inline-size: 0;
+}
+
+.plain-list .what {
+  overflow-wrap: anywhere;
+}
+
+.rules {
+  counter-reset: rule;
+}
+
+.rules .item::before {
+  counter-increment: rule;
+  content: counter(rule);
+  font-weight: 700;
+  color: var(--quiet);
+  min-inline-size: 1.2em;
+}
+
+.tag {
+  font-size: 0.75rem;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  color: var(--quiet);
+}
+
+.row.tight {
+  gap: 4px;
+  flex-wrap: nowrap;
+}
+
+select {
+  font: inherit;
+  inline-size: 100%;
+  min-block-size: var(--touch);
+  padding: 9px 12px;
+  border-radius: 10px;
+  border: 1.5px solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
+}
+
+select:focus {
+  outline: none;
+  border-color: var(--focus);
+}

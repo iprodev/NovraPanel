@@ -5,8 +5,12 @@
 # with its configuration and the one who signs in, and prints where the
 # page is and the password.
 #
-#   curl -fsSL https://github.com/iprodev/NovraPanel/releases/latest/download/install.sh |
-#     sudo sh
+#   curl -fsSL https://github.com/iprodev/NovraPanel/releases/latest/download/install.sh | sudo sh
+#
+# At a terminal it asks, as 3x-ui does: the port, the page's secret path,
+# the name and password of the one who signs in, and the certificate (the
+# panel's own, or Let's Encrypt's for a domain or this machine's address).
+# Afterwards, novra-panel alone opens a menu that changes them.
 #
 # Run again, it brings the program to the newest release and keeps the
 # configuration, the password and the servers. `sh install.sh -help` says
@@ -34,11 +38,23 @@ usage: install.sh [-listen ADDR] [-name NAME] [-add LINE] [options]
 
 Installs NovraPanel as a systemd service, or brings an installed one to
 the newest release. The first time it writes the configuration,
-$CONFIG, with the page over HTTPS on port 7443 and a
-certificate of its own, and prints the password of the one who signs in.
-Run again, it keeps the configuration, the password and the servers.
+$CONFIG, with the page over HTTPS on port 7443 (or another
+that is free) under a secret path, and a certificate of its own, and
+prints where the page is and the password of the one who signs in. At a
+terminal, with none of the options that shape it, it asks for them. Run
+again, it keeps the configuration, the password and the servers.
+Afterwards: novra-panel, alone, opens a menu.
 
-  -listen ADDR      where the page answers (:7443)
+  -listen ADDR      where the page answers (:7443, or a free port)
+  -path PATH        the page's secret path (one at random if not given;
+                    / for none)
+  -admin NAME       the one who signs in (admin)
+  -le NAME|IP       a certificate from Let's Encrypt for the page, for a
+                    domain that points here or this machine's address
+                    (short-lived); proven on TCP port 80, or through a
+                    website's files with -webroot; renewed by the panel
+  -webroot DIR      with -le, where port 80 has a website: its directory
+  -yes              ask nothing, at a terminal too
   -name NAME        a name the page is reached by, for its certificate
                     (this machine's address if not given); may be given more
                     than once
@@ -96,8 +112,30 @@ uninstall() {
 	say "NovraPanel is removed, with its configuration, its servers and its user."
 }
 
+# listening PORT is what listens on a TCP port here, but the panel.
+listening() {
+	ss -H -ltnp "sport = :$1" 2> /dev/null | grep -v '"novra-panel"' || true
+}
+
+# ask QUESTION DEFAULT reads an answer from the terminal into $answer.
+ask() {
+	if [ -n "$2" ]; then
+		printf '%s [%s]: ' "$1" "$2" > /dev/tty
+	else
+		printf '%s: ' "$1" > /dev/tty
+	fi
+	answer=
+	IFS= read -r answer < /dev/tty || answer=
+	[ -n "$answer" ] || answer=$2
+}
+
 main() {
 	listen=
+	path=
+	admin=
+	le=
+	webroot=
+	yes=
 	names=
 	add=
 	version=
@@ -108,7 +146,7 @@ main() {
 
 	while [ $# -gt 0 ]; do
 		case "$1" in
-		-listen | -name | -add | -version | -from | -binary)
+		-listen | -name | -add | -version | -from | -binary | -path | -admin | -le | -webroot)
 			[ $# -ge 2 ] || fail "$1 needs a value"
 			case "$1" in
 			-listen) listen=$2 ;;
@@ -120,11 +158,19 @@ main() {
 			-version) version=$2 ;;
 			-from) from=${2%/} ;;
 			-binary) binary=$2 ;;
+			-path) path=$2 ;;
+			-admin) admin=$2 ;;
+			-le) le=$2 ;;
+			-webroot) webroot=$2 ;;
 			esac
 			shift 2
 			;;
 		-uninstall)
 			removing=yes
+			shift
+			;;
+		-yes)
+			yes=yes
 			shift
 			;;
 		-purge)
@@ -138,8 +184,48 @@ main() {
 		*) fail "there is no option $1 (-help lists them)" ;;
 		esac
 	done
+	# At a terminal, the first time, with nothing said: asked.
+	password=
+	if [ -z "$removing$yes$listen$path$admin$le$names$binary" ] && [ ! -e "$CONFIG" ] && [ -t 1 ] && [ "$(id -u)" = 0 ] &&
+		(: < /dev/tty) 2> /dev/null; then
+		address=$(ip -4 route get 1.1.1.1 2> /dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p' | head -n 1)
+		say "Installing NovraPanel. A few questions; Enter takes what is in brackets."
+		say
+		free=7443
+		[ -z "$(listening 7443)" ] || free=$(($(od -An -N2 -tu2 /dev/urandom | tr -d ' ') % 40000 + 20000))
+		ask "The page's port" "$free"
+		listen=:$answer
+		ask "Its secret path (none: one at random; / for none)" ""
+		path=$answer
+		ask "The name who signs in" admin
+		admin=$answer
+		ask "The password (none: one at random, 10 letters at least)" ""
+		password=$answer
+		ask "Its certificate: 1. the panel's own (the browser warns once)  2. Let's Encrypt for a domain  3. Let's Encrypt for ${address:-this machine}" 1
+		case "$answer" in
+		2)
+			ask "The domain, pointing to this machine" ""
+			le=$answer
+			;;
+		3) le=$address ;;
+		esac
+		if [ -n "$le" ] && [ -n "$(listening 80)" ]; then
+			ask "Port 80 has a website here; its directory, for Let's Encrypt's check" /var/www/html
+			webroot=$answer
+		fi
+		say
+	fi
 	plain "the address to listen on" "$listen"
 	plain "the version" "$version"
+	plain "the path" "$path"
+	plain "the name" "$admin"
+	plain "the name for Let's Encrypt" "$le"
+	plain "the website's directory" "$webroot"
+	case "$password" in
+	*[!A-Za-z0-9_.,:@%+=-]*) fail "the password may hold only letters, digits and _ . , : @ % + = -" ;;
+	esac
+	[ -z "$password" ] || [ "${#password}" -ge 10 ] || fail "the password has 10 letters at least"
+	[ -n "$le" ] || [ -z "$webroot" ] || fail "-webroot goes with -le"
 	case "$add" in
 	'' | novra-api://*) ;;
 	*) fail "-add takes the line novra-server panel printed, which starts with novra-api://" ;;
@@ -196,16 +282,56 @@ main() {
 
 	made=
 	if [ ! -e "$CONFIG" ]; then
-		set -- init -config "$CONFIG"
-		[ -z "$listen" ] || set -- "$@" -listen "$listen"
+		# The page's port: 7443 unless something else has it, and then
+		# one that is free.
+		if [ -z "$listen" ]; then
+			listen=:7443
+			if [ -n "$(listening 7443)" ]; then
+				tries=0
+				while [ $tries -lt 100 ]; do
+					p=$(($(od -An -N2 -tu2 /dev/urandom | tr -d ' ') % 40000 + 20000))
+					if [ -z "$(listening "$p")" ]; then
+						listen=:$p
+						say "TCP port 7443 is taken here: the page answers on port $p instead."
+						break
+					fi
+					tries=$((tries + 1))
+				done
+			fi
+		else
+			for at in $(listening "${listen##*:}" | awk '{ print $4 }'); do
+				fail "something already answers on port ${listen##*:} here, at $at; give another with -listen"
+			done
+		fi
+		set -- init -config "$CONFIG" -listen "$listen" -path "${path:-random}"
+		[ -z "$admin" ] || set -- "$@" -admin "$admin"
+		[ -z "$password" ] || set -- "$@" -password "$password"
 		# shellcheck disable=SC2086 # the names are several arguments
 		"$BIN.new" "$@" $names > "$work/init" 2> "$work/init-errors" || {
 			cat "$work/init-errors" >&2
 			fail "the configuration could not be written (what novra-panel said is above)"
 		}
 		made=yes
-	elif [ -n "$listen$names" ]; then
-		say "The configuration $CONFIG is kept; -listen and -name are used the first time only."
+	elif [ -n "$listen$names$path$admin" ]; then
+		say "The configuration $CONFIG is kept; -listen, -path, -admin and -name are used the first time only (novra-panel set changes them)."
+	fi
+	# A certificate from Let's Encrypt for the page, proven on port 80.
+	if [ -n "$le" ]; then
+		set -- cert get "$le" -config "$CONFIG"
+		if [ -n "$webroot" ]; then
+			[ -d "$webroot" ] || fail "there is no directory $webroot"
+			set -- "$@" -challenge webroot -webroot "$webroot"
+		else
+			for at in $(listening 80 | awk '{ print $4 }'); do
+				fail "Let's Encrypt checks this machine on port 80, which something has here, at $at; give the directory of the website there with -webroot DIR"
+			done
+			set -- "$@" -challenge http
+		fi
+		say "Asking Let's Encrypt for a certificate for $le (TCP port 80 must be open to the world)..."
+		"$BIN.new" "$@" > "$work/cert" 2> "$work/cert-errors" || {
+			cat "$work/cert-errors" >&2
+			fail "Let's Encrypt gave no certificate for $le (what it said is above); the panel is installed with its own"
+		}
 	fi
 	if [ -n "$add" ]; then
 		"$BIN.new" add "$add" -config "$CONFIG" > "$work/add" 2>&1 || {
@@ -292,14 +418,19 @@ EOF
 		say
 		sed -n 's/^\(address\|name\|password\):/  &/p' "$work/init"
 		say
-		if grep -q 'fingerprint' "$work/init"; then
+		if [ -s "$work/cert" ]; then
+			say "The page has a certificate from Let's Encrypt for $le; the panel renews it:"
+			sed -n 's/^\(address\):/  &/p' "$work/cert"
+			say
+		elif grep -q 'fingerprint' "$work/init"; then
 			say "The page's certificate is the panel's own, so the browser warns the"
 			say "first time; go on past the warning. What the browser shows of the"
 			say "certificate is to be this SHA-256 fingerprint:"
 			sed -n '$p' "$work/init"
 			say
 		fi
-		say "Keep the password: \`novra-panel password\` makes a new one, if it is lost."
+		say "Keep the address and the password: \`novra-panel\` shows them and changes"
+		say "them, and \`novra-panel password\` makes a new one if it is lost."
 	else
 		say "The page is where it was, with the password it had; \`novra-panel password\`"
 		say "makes a new one."
@@ -311,6 +442,8 @@ EOF
 	elif systemctl is-active --quiet firewalld 2> /dev/null; then
 		say "  firewall-cmd --permanent --add-port=${port:-7443}/tcp && firewall-cmd --reload"
 	fi
+	say
+	say "The menu (port, path, password, certificate):  novra-panel"
 	say
 	say "To add a Novra server: on it, run"
 	say "  sudo novra-server panel -listen 8090"

@@ -39,6 +39,30 @@ type Config struct {
 	// Servers is the file the servers are kept in, beside the
 	// configuration unless it is a full path.
 	Servers string `json:"servers"`
+	// BasePath is the page's secret path, "/a1b2c3d4e5f6/": the page and
+	// its API answer under it alone, and anything else is not found, as
+	// 3x-ui's webBasePath. "/" (or none) is the page at the root.
+	BasePath string `json:"base_path,omitempty"`
+}
+
+// Base is the page's path, with a slash at each end.
+func (c *Config) Base() string {
+	b := strings.Trim(c.BasePath, "/")
+	if b == "" {
+		return "/"
+	}
+	return "/" + b + "/"
+}
+
+// NewBasePath makes a secret path for the page: twelve letters and digits.
+func NewBasePath() string {
+	const letters = "abcdefghjkmnpqrstuvwxyz23456789"
+	b := make([]byte, 12)
+	rand.Read(b)
+	for i, c := range b {
+		b[i] = letters[int(c)%len(letters)]
+	}
+	return "/" + string(b) + "/"
 }
 
 // TLS names the page's certificate and key files.
@@ -74,6 +98,16 @@ func (c *Config) Validate() error {
 	}
 	if c.Servers == "" {
 		return errors.New("servers: the file is needed")
+	}
+	if b := strings.Trim(c.BasePath, "/"); b != "" {
+		for _, r := range b {
+			if !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '-' || r == '_') {
+				return fmt.Errorf("base_path: %q may hold letters, digits, - and _ alone", c.BasePath)
+			}
+		}
+		if b == "api" || b == "assets" {
+			return fmt.Errorf("base_path: %q is a name the page uses", c.BasePath)
+		}
 	}
 	return nil
 }
