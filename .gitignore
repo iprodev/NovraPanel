@@ -1,0 +1,21 @@
+# Build output
+/bin/
+/dist/
+/novra-panel
+/novra-panel.exe
+
+# The page, built: only the file that lets the program build before it
+/web/dist/*
+!/web/dist/.keep
+/web/node_modules/
+
+# Go test artefacts
+*.test
+*.out
+coverage.*
+
+# Editors and OS
+.idea/
+.vscode/
+*.swp
+.DS_Store

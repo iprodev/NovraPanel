@@ -1,0 +1,54 @@
+name: check
+
+# The page and the program: formatting, vet, tests (with real Novra
+# servers), licences, the shell scripts; then the installer, run for real
+# on machines that are there to be tried on.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: node
+        run: |
+          node --version
+          # Vite needs 20.19 or newer.
+          node -e 'const [a, b] = process.versions.node.split(".").map(Number); process.exit(a > 20 || (a === 20 && b >= 19) ? 0 : 1)'
+      - name: the page
+        run: make web
+      - name: the page's types
+        run: make web-check
+      - name: gofmt, vet, tests
+        run: make go-check
+      - name: the shell scripts
+        run: make sh-check
+      - name: licences
+        run: make license-check
+
+  install:
+    strategy:
+      fail-fast: false
+      matrix:
+        machine: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.machine }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: build
+        run: make web build
+      - name: install it, sign in, install it again, remove it
+        run: sudo sh scripts/test-install.sh

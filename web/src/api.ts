@@ -1,0 +1,140 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// The panel's API, as the page uses it. The panel passes what is about
+// users on to each server, and never gives the page a server's token.
+
+export interface Inbound {
+  type: string;
+  listen: string;
+  name?: string;
+  zone?: string;
+}
+
+export interface Status {
+  version?: string;
+  since?: string;
+  public_key: string;
+  users: number;
+  sessions: number;
+  up: number;
+  down: number;
+  inbounds: Inbound[];
+}
+
+export interface ServerView {
+  id: string;
+  name: string;
+  host: string;
+  added: string;
+  status?: Status;
+  error?: string;
+}
+
+export type UserState = "active" | "expired" | "used up" | "disabled";
+
+export interface User {
+  name: string;
+  quota: number;
+  up: number;
+  down: number;
+  used: number;
+  expires?: string;
+  expires_at?: string;
+  disabled: boolean;
+  note?: string;
+  sessions: number;
+  state: UserState;
+  link?: string;
+}
+
+export interface NewUser {
+  name: string;
+  quota?: string;
+  days?: number;
+  note?: string;
+}
+
+export interface UserChange {
+  quota?: string;
+  expires?: string;
+  add_days?: number;
+  disabled?: boolean;
+  note?: string;
+  reset?: boolean;
+  new_key?: boolean;
+}
+
+export interface Me {
+  name: string;
+  version: string;
+}
+
+export class ApiError extends Error {
+  constructor(
+    public status: number,
+    message: string,
+    public wait = 0,
+    public fromServer = false,
+  ) {
+    super(message);
+  }
+}
+
+// signedOut is told when the panel says the page is not signed in.
+let signedOut: () => void = () => {};
+export function onSignedOut(fn: () => void) {
+  signedOut = fn;
+}
+
+async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const headers: Record<string, string> = { "X-Novra-Panel": "1" };
+  if (body !== undefined) headers["Content-Type"] = "application/json";
+  let resp: Response;
+  try {
+    resp = await fetch(path, {
+      method,
+      headers,
+      body: body === undefined ? undefined : JSON.stringify(body),
+      credentials: "same-origin",
+    });
+  } catch {
+    throw new ApiError(0, "the panel cannot be reached");
+  }
+  const text = await resp.text();
+  let data: unknown = undefined;
+  if (text) {
+    try {
+      data = JSON.parse(text);
+    } catch {
+      data = undefined;
+    }
+  }
+  if (!resp.ok) {
+    const e = (data ?? {}) as { error?: string; wait?: number; from?: string };
+    if (resp.status === 401 && path !== "/api/login" && path !== "/api/password") signedOut();
+    throw new ApiError(resp.status, e.error ?? resp.statusText, e.wait ?? 0, e.from === "server");
+  }
+  return data as T;
+}
+
+const enc = encodeURIComponent;
+
+export const api = {
+  me: () => call<Me>("GET", "/api/me"),
+  login: (name: string, password: string) => call<Me>("POST", "/api/login", { name, password }),
+  logout: () => call<void>("POST", "/api/logout"),
+  password: (old: string, next: string) => call<void>("POST", "/api/password", { old, new: next }),
+
+  servers: () => call<ServerView[]>("GET", "/api/servers"),
+  server: (id: string) => call<ServerView>("GET", `/api/servers/${enc(id)}`),
+  addServer: (line: string, name: string) => call<ServerView>("POST", "/api/servers", { line, name }),
+  renameServer: (id: string, name: string) => call<ServerView>("PATCH", `/api/servers/${enc(id)}`, { name }),
+  newLine: (id: string, line: string) => call<ServerView>("PATCH", `/api/servers/${enc(id)}`, { line }),
+  removeServer: (id: string) => call<void>("DELETE", `/api/servers/${enc(id)}`),
+
+  users: (id: string) => call<User[]>("GET", `/api/servers/${enc(id)}/users`),
+  user: (id: string, name: string) => call<User>("GET", `/api/servers/${enc(id)}/users/${enc(name)}`),
+  addUser: (id: string, u: NewUser) => call<User>("POST", `/api/servers/${enc(id)}/users`, u),
+  changeUser: (id: string, name: string, c: UserChange) =>
+    call<User>("PATCH", `/api/servers/${enc(id)}/users/${enc(name)}`, c),
+  removeUser: (id: string, name: string) => call<void>("DELETE", `/api/servers/${enc(id)}/users/${enc(name)}`),
+};

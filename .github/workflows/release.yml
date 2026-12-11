@@ -1,0 +1,132 @@
+name: release
+
+# A release is cut from the Actions tab or the REST API (workflow_dispatch).
+# The checks run first; only when they and the build have succeeded is the
+# tag made and the release published, so a run that fails leaves nothing
+# behind.
+on:
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: Version part to increase when no exact version is given
+        type: choice
+        options: [patch, minor, major]
+        default: patch
+      version:
+        description: Exact version, e.g. v0.1.0 (empty = bump the latest)
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.v.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - id: v
+        env:
+          BUMP: ${{ inputs.bump }}
+          EXACT: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          if [ -n "$EXACT" ]; then
+            tag="$EXACT"
+            [[ "$tag" == v* ]] || tag="v$tag"
+          else
+            last=$(git tag -l 'v*.*.*' --sort=-v:refname | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | head -n 1 || true)
+            IFS=. read -r major minor patch <<<"${last:-v0.0.0}"
+            major=${major#v}
+            case "$BUMP" in
+              major) major=$((major + 1)); minor=0; patch=0 ;;
+              minor) minor=$((minor + 1)); patch=0 ;;
+              *)     patch=$((patch + 1)) ;;
+            esac
+            tag="v$major.$minor.$patch"
+          fi
+          if ! [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([-+][0-9A-Za-z.-]+)?$ ]]; then
+            echo "not a semantic version: $tag" >&2
+            exit 1
+          fi
+          if git rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
+            echo "tag $tag already exists" >&2
+            exit 1
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "the version: $tag"
+
+  check:
+    needs: version
+    uses: ./.github/workflows/check.yml
+
+  publish:
+    needs: [version, check]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ needs.version.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: build
+        run: |
+          set -euo pipefail
+          make web
+          make dist VERSION="$TAG"
+          ./dist/novra-panel-linux-amd64 version | grep -q "^novra-panel $TAG " || { echo "the program does not say it is $TAG" >&2; exit 1; }
+          # The page is in it.
+          ./dist/novra-panel-linux-amd64 version
+          grep -q 'id="root"' web/dist/index.html
+          strings dist/novra-panel-linux-amd64 | grep -q 'id="root"' || { echo "the program does not carry the page" >&2; exit 1; }
+      - name: the installer goes with them
+        run: |
+          set -euo pipefail
+          grep -q 'file=novra-panel-linux-\$arch' install.sh
+          kinds=$(sed -n 's/.*) arch=\([a-z0-9]*\) ;;$/\1/p' install.sh)
+          echo "the installer asks for:" $kinds
+          [ -n "$kinds" ]
+          for arch in $kinds; do
+            [ -f "dist/novra-panel-linux-$arch" ] || { echo "the installer may ask for novra-panel-linux-$arch, which is not built" >&2; exit 1; }
+          done
+          cp install.sh dist/
+          cd dist
+          sha256sum * > sha256sums.txt
+          cat sha256sums.txt
+      - name: notes
+        run: |
+          set -euo pipefail
+          {
+            echo "\`novra-panel\` for each kind of machine, and \`install.sh\`, which sets it up as a service on a Linux machine:"
+            echo
+            echo '```sh'
+            echo 'curl -fsSL https://github.com/iprodev/NovraPanel/releases/latest/download/install.sh | sudo sh'
+            echo '```'
+            echo
+            echo "It manages servers of [Novra Server](https://github.com/iprodev/NovraServer) v0.22.0 or newer, whose management API it reaches over HTTPS (\`novra-server panel\`)."
+          } > "$RUNNER_TEMP/notes.md"
+          cat "$RUNNER_TEMP/notes.md"
+      - name: publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -a "$TAG" -m "$TAG"
+          git push origin "$TAG"
+          flags=(--verify-tag --generate-notes --notes-file "$RUNNER_TEMP/notes.md" --title "NovraPanel $TAG")
+          if [[ "$TAG" == *-* ]]; then flags+=(--prerelease); fi
+          gh release create "$TAG" dist/* "${flags[@]}"
