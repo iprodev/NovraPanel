@@ -11,6 +11,8 @@ import { Confirm, Ends, ErrorLine, Field, LinkBox, Meter, Qr, Sheet, StateWord, 
 import { UserSheet } from "./UserSheet";
 import { RoutingSheet } from "./Routing";
 import { WaysSection } from "./Ways";
+import { SystemCard } from "./System";
+import { WaysOf } from "./Customers";
 
 export function ServerPage({ id, user }: { id: string; user?: string }) {
   const { lang, t } = useLang();
@@ -113,6 +115,8 @@ export function ServerPage({ id, user }: { id: string; user?: string }) {
         </>
       )}
 
+      {server && !server.error && <SystemCard serverId={id} />}
+
       {server && !server.error && <WaysSection serverId={id} address={st?.address} onChanged={load} />}
 
       {users && (
@@ -147,9 +151,17 @@ export function ServerPage({ id, user }: { id: string; user?: string }) {
                       <Ends at={u.expires_at} state={u.state} />
                     </span>
                   </div>
-                  {(u.note || u.sessions > 0) && (
+                  {(u.note || (u.online?.length ?? u.sessions) > 0 || u.devices) && (
                     <div className="user-note">
-                      {u.sessions > 0 && <span className="live">{t("sessions", { n: fmt.number(lang, u.sessions) })}</span>}
+                      {(u.online?.length ?? 0) > 0 ? (
+                        <span className="live">
+                          {u.devices ? t("devicesOf", { n: fmt.number(lang, u.online!.length), of: fmt.number(lang, u.devices) }) : t("devicesOn", { n: fmt.number(lang, u.online!.length) })} · <WaysOf online={u.online!} />
+                        </span>
+                      ) : u.online === undefined && u.sessions > 0 ? (
+                        <span className="live">{t("sessions", { n: fmt.number(lang, u.sessions) })}</span>
+                      ) : u.devices ? (
+                        <span>{t("devicesOf", { n: fmt.number(lang, 0), of: fmt.number(lang, u.devices) })}</span>
+                      ) : null}
                       {u.note && <span>{u.note}</span>}
                     </div>
                   )}
@@ -217,6 +229,7 @@ function AddUser(props: { id: string; onClose: () => void; onAdded: (u: User) =>
   const [name, setName] = useState("");
   const [quota, setQuota] = useState("50");
   const [days, setDays] = useState("30");
+  const [devices, setDevices] = useState("");
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -225,12 +238,14 @@ function AddUser(props: { id: string; onClose: () => void; onAdded: (u: User) =>
     setBusy(true);
     setError("");
     const d = parseInt(fmt.digitsInput(days), 10);
+    const n = parseInt(fmt.digitsInput(devices), 10);
     try {
       props.onAdded(
         await api.addUser(props.id, {
           name: name.trim(),
           quota: fmt.quotaInput(quota) || undefined,
           days: Number.isFinite(d) && d > 0 ? d : undefined,
+          devices: Number.isFinite(n) && n > 0 ? n : undefined,
           note: note.trim() || undefined,
         }),
       );
@@ -247,6 +262,7 @@ function AddUser(props: { id: string; onClose: () => void; onAdded: (u: User) =>
           <Field label={t("quota")} hint={t("quotaHelp")} value={quota} onChange={setQuota} dir="ltr" placeholder={t("quotaPlaceholder")} />
           <Field label={t("days")} hint={t("daysHelp")} value={days} onChange={setDays} dir="ltr" inputMode="numeric" placeholder={t("daysPlaceholder")} />
         </div>
+        <Field label={`${t("devices")} (${t("optional")})`} hint={t("devicesHelp")} value={devices} onChange={setDevices} dir="ltr" inputMode="numeric" />
         <Field label={`${t("note")} (${t("optional")})`} value={note} onChange={setNote} />
         <ErrorLine text={error} />
         <div className="row">

@@ -3,7 +3,7 @@ import { useState, type FormEvent } from "react";
 import { api, type Me } from "./api";
 import { translate, type Lang } from "./i18n";
 import { ApiError } from "./api";
-import { ErrorLine, Field } from "./ui";
+import { ErrorLine, Field, Logo } from "./ui";
 
 export function Login(props: { onSignedIn: (m: Me) => void; lang: Lang; onLang: (l: Lang) => void }) {
   const t = (k: Parameters<typeof translate>[1], v?: Record<string, string | number>) => translate(props.lang, k, v);
@@ -30,10 +30,7 @@ export function Login(props: { onSignedIn: (m: Me) => void; lang: Lang; onLang: 
   return (
     <div className="login">
       <div className="login-art" aria-hidden="true">
-        <svg viewBox="0 0 120 120">
-          <path d="M60 8l13 34 34 13-34 13-13 34-13-34-34-13 34-13z" />
-          <path className="inner" d="M60 36l6 18 18 6-18 6-6 18-6-18-18-6 18-6z" />
-        </svg>
+        <Logo />
       </div>
       <form className="login-form" onSubmit={submit}>
         <h1>NovraPanel</h1>

@@ -28,6 +28,21 @@ export interface Way {
   disabled: boolean;
   state?: "serving" | "failed" | "off" | "";
   error?: string;
+  address?: string;
+  server_names?: string[];
+  path?: string;
+  mode?: string;
+  decoy?: string;
+  fingerprint?: string;
+  forms?: string[];
+  resolvers?: string[];
+  record?: string;
+  stealth?: boolean;
+  ports?: string;
+  obfs?: boolean;
+  ssh_user?: string;
+  banner?: string;
+  certificate?: string;
 }
 
 export interface NewWay {
@@ -44,6 +59,25 @@ export interface NewWay {
 export interface WayChange {
   port?: number;
   disabled?: boolean;
+  address?: string;
+  name?: string;
+  host?: string;
+  path?: string;
+  mode?: string;
+  target?: string;
+  server_names?: string[];
+  decoy?: string;
+  fingerprint?: string;
+  forms?: string[];
+  zone?: string;
+  resolvers?: string[];
+  record?: string;
+  stealth?: boolean;
+  ports?: string;
+  obfs?: boolean;
+  ssh_user?: string;
+  banner?: string;
+  new_secret?: boolean;
 }
 
 export interface Status {
@@ -80,14 +114,26 @@ export interface User {
   disabled: boolean;
   note?: string;
   sessions: number;
+  devices?: number;
+  online?: Online[];
   state: UserState;
   link?: string;
+}
+
+// A device of a user's that is connected: over which ways, from where.
+export interface Online {
+  device: string;
+  ways: string[];
+  from?: string[];
+  since: string;
+  server?: string;
 }
 
 export interface NewUser {
   name: string;
   quota?: string;
   days?: number;
+  devices?: number;
   note?: string;
 }
 
@@ -97,8 +143,63 @@ export interface UserChange {
   add_days?: number;
   disabled?: boolean;
   note?: string;
+  devices?: number;
   reset?: boolean;
   new_key?: boolean;
+}
+
+// A customer: one person on as many servers as they are given, with one
+// link, one quota, one end and one number of devices.
+export interface Customer {
+  id: string;
+  name: string;
+  quota: number;
+  expires?: string;
+  expires_at?: string;
+  devices?: number;
+  disabled?: boolean;
+  note?: string;
+  servers: string[];
+  token: string;
+  added: string;
+  up: number;
+  down: number;
+  used: number;
+  state: UserState;
+  on: { id: string; name: string; used: number; state?: string; error?: string }[];
+  online?: Online[];
+  page: string;
+  link?: string;
+}
+
+export interface CustomerChange {
+  name?: string;
+  quota?: string;
+  days?: number;
+  add_days?: number;
+  expires?: string;
+  devices?: number;
+  disabled?: boolean;
+  note?: string;
+  servers?: string[];
+  reset?: boolean;
+  new_key?: boolean;
+}
+
+// The machine a server runs on, now.
+export interface SystemView {
+  time: string;
+  cpu: number;
+  cores: number;
+  load: number[];
+  memory: { total: number; used: number };
+  swap: { total: number; used: number };
+  disk: { total: number; used: number };
+  uptime: number;
+  net: { sent: number; received: number; send_rate: number; recv_rate: number };
+  tcp: number;
+  udp: number;
+  process: { memory: number; goroutines: number; uptime: number };
 }
 
 // A server's routing, as Xray's: rules send destinations to an outbound —
@@ -211,7 +312,14 @@ export const api = {
   addWay: (id: string, w: NewWay) => call<Way>("POST", `api/servers/${enc(id)}/inbounds`, w),
   changeWay: (id: string, n: number, c: WayChange) => call<Way>("PATCH", `api/servers/${enc(id)}/inbounds/${n}`, c),
   removeWay: (id: string, n: number) => call<void>("DELETE", `api/servers/${enc(id)}/inbounds/${n}`),
-  setAddress: (id: string, address: string) => call<Status>("PUT", `api/servers/${enc(id)}/address`, { address }),
+  setAddress: (id: string, address: string, ways: boolean) => call<Status>("PUT", `api/servers/${enc(id)}/address`, { address, ways }),
+  system: (id: string) => call<SystemView>("GET", `api/servers/${enc(id)}/system`),
+
+  customers: () => call<Customer[]>("GET", "api/customers"),
+  customer: (id: string) => call<Customer>("GET", `api/customers/${enc(id)}`),
+  addCustomer: (c: CustomerChange) => call<Customer>("POST", "api/customers", c),
+  changeCustomer: (id: string, c: CustomerChange) => call<Customer>("PATCH", `api/customers/${enc(id)}`, c),
+  removeCustomer: (id: string) => call<void>("DELETE", `api/customers/${enc(id)}`),
 
   routing: (id: string) => call<Routing>("GET", `api/servers/${enc(id)}/routing`),
   setRouting: (id: string, r: Routing) => call<Routing>("PUT", `api/servers/${enc(id)}/routing`, r),

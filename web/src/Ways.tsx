@@ -4,7 +4,7 @@
 // takes each change at once, with no restart.
 
 import { useCallback, useEffect, useId, useState, type FormEvent } from "react";
-import { api, type NewWay, type Way } from "./api";
+import { ApiError, api, type NewWay, type Way, type WayChange } from "./api";
 import { Confirm, ErrorLine, Field, Sheet, useErrorText, useLang } from "./ui";
 import type { Key } from "./i18n";
 
@@ -29,6 +29,8 @@ export function WaysSection(props: { serverId: string; address?: string; onChang
   const [moving, setMoving] = useState<Way | null>(null);
   const [removing, setRemoving] = useState<Way | null>(null);
   const [addressing, setAddressing] = useState(false);
+  const [editing, setEditing] = useState<Way | null>(null);
+  const [old, setOld] = useState(false);
   const [changed, setChanged] = useState(false);
   const [busy, setBusy] = useState(0);
 
@@ -37,6 +39,10 @@ export function WaysSection(props: { serverId: string; address?: string; onChang
       setWays(await api.ways(props.serverId));
       setError("");
     } catch (e) {
+      if (e instanceof ApiError && e.status === 404) {
+        setOld(true); // a server before the ways were changed through its API
+        return;
+      }
       setError(errorText(e));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -66,6 +72,15 @@ export function WaysSection(props: { serverId: string; address?: string; onChang
       setBusy(0);
     }
   };
+
+  if (old) {
+    return (
+      <section className="ways" aria-labelledby="ways-title">
+        <h2 id="ways-title">{t("ways")}</h2>
+        <p className="note">{t("olderServer", { v: "v0.25.0" })}</p>
+      </section>
+    );
+  }
 
   return (
     <section className="ways" aria-labelledby="ways-title">
@@ -112,6 +127,7 @@ export function WaysSection(props: { serverId: string; address?: string; onChang
                 <p className="quiet small">
                   <bdi dir="ltr">{w.sockets.map((s) => s.replace(/^(tcp|udp) /, (_, n: string) => n.toUpperCase() + " ")).join(", ")}</bdi>
                 </p>
+                {behindCDN(w) && <CDNSteps way={w} />}
                 {w.state === "failed" && !w.disabled && w.error && (
                   <p className="way-error small">
                     <bdi dir="ltr">{w.error}</bdi>
@@ -119,6 +135,9 @@ export function WaysSection(props: { serverId: string; address?: string; onChang
                 )}
               </div>
               <div className="row tight way-actions">
+                <button className="ghost" onClick={() => setEditing(w)} disabled={busy === w.n}>
+                  {t("edit")}
+                </button>
                 {w.type !== "dns" && (
                   <button className="ghost" onClick={() => setMoving(w)} disabled={busy === w.n}>
                     {t("port")}
@@ -157,6 +176,17 @@ export function WaysSection(props: { serverId: string; address?: string; onChang
           }}
         />
       )}
+      {editing && (
+        <EditWay
+          serverId={props.serverId}
+          way={editing}
+          onClose={() => setEditing(null)}
+          onChanged={() => {
+            setEditing(null);
+            done();
+          }}
+        />
+      )}
       {removing && (
         <Sheet title={`${label(removing.type)} · ${removing.port || removing.zone}`} onClose={() => setRemoving(null)}>
           <Confirm
@@ -181,9 +211,10 @@ export function WaysSection(props: { serverId: string; address?: string; onChang
           serverId={props.serverId}
           address={props.address ?? ""}
           onClose={() => setAddressing(false)}
-          onSet={() => {
+          onSet={(moved) => {
             setAddressing(false);
-            props.onChanged();
+            if (moved) done();
+            else props.onChanged();
           }}
         />
       )}
@@ -334,10 +365,11 @@ function MoveWay(props: { serverId: string; way: Way; onClose: () => void; onMov
   );
 }
 
-function SetAddress(props: { serverId: string; address: string; onClose: () => void; onSet: () => void }) {
+function SetAddress(props: { serverId: string; address: string; onClose: () => void; onSet: (moved: boolean) => void }) {
   const { t } = useLang();
   const errorText = useErrorText();
   const [address, setAddress] = useState(props.address);
+  const [ways, setWays] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const submit = async (e: FormEvent) => {
@@ -345,8 +377,8 @@ function SetAddress(props: { serverId: string; address: string; onClose: () => v
     setBusy(true);
     setError("");
     try {
-      await api.setAddress(props.serverId, address.trim());
-      props.onSet();
+      await api.setAddress(props.serverId, address.trim(), ways);
+      props.onSet(ways);
     } catch (err) {
       setError(errorText(err));
       setBusy(false);
@@ -355,10 +387,14 @@ function SetAddress(props: { serverId: string; address: string; onClose: () => v
   return (
     <Sheet title={t("serverAddress")} onClose={props.onClose}>
       <form onSubmit={submit} className="form">
-        <Field label={t("serverAddress")} hint={t("serverAddressHelp")} value={address} onChange={setAddress} dir="ltr" required placeholder="203.0.113.5" />
+        <Field label={t("serverAddress")} hint={t("serverAddressHelp")} value={address} onChange={setAddress} dir="ltr" required placeholder="vpn.example.org" />
+        <label className="check">
+          <input type="checkbox" checked={ways} onChange={(e) => setWays(e.target.checked)} />
+          <span>{t("addressAllWays")}</span>
+        </label>
         <ErrorLine text={error} />
         <div className="row">
-          <button className="primary" type="submit" disabled={busy || !address.trim() || address.trim() === props.address}>
+          <button className="primary" type="submit" disabled={busy || !address.trim() || (address.trim() === props.address && !ways)}>
             {t("save")}
           </button>
           <button type="button" onClick={props.onClose}>
@@ -367,5 +403,179 @@ function SetAddress(props: { serverId: string; address: string; onClose: () => v
         </div>
       </form>
     </Sheet>
+  );
+}
+
+// What each kind of way has that can be changed.
+const settingsOf: Record<string, (keyof WayChange)[]> = {
+  tls: ["address", "name", "decoy", "fingerprint"],
+  reality: ["address", "target", "server_names", "fingerprint"],
+  xhttp: ["address", "name", "host", "path", "mode"],
+  cdn: ["host", "path", "decoy"],
+  quic: ["address", "name", "ports"],
+  ssh: ["address", "ssh_user", "banner"],
+  dns: ["zone", "resolvers", "record"],
+};
+const lists: (keyof WayChange)[] = ["server_names", "resolvers"];
+const formsOf = ["tls", "reality", "cdn", "xhttp"];
+const allForms = ["whole", "pieces", "sni"];
+
+function EditWay(props: { serverId: string; way: Way; onClose: () => void; onChanged: () => void }) {
+  const { t } = useLang();
+  const errorText = useErrorText();
+  const w = props.way;
+  const fields = settingsOf[w.type] ?? [];
+  const start = (k: keyof WayChange): string => {
+    const v = (w as unknown as Record<string, unknown>)[k];
+    return Array.isArray(v) ? v.join(", ") : typeof v === "string" ? v : "";
+  };
+  const [values, setValues] = useState<Record<string, string>>(() => Object.fromEntries(fields.map((k) => [k, start(k)])));
+  const [forms, setForms] = useState<string[]>(w.forms && w.forms.length > 0 ? w.forms : allForms);
+  const [obfs, setObfs] = useState(!!w.obfs);
+  const [stealth, setStealth] = useState(!!w.stealth);
+  const [newSecret, setNewSecret] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    const change: Record<string, unknown> = {};
+    for (const k of fields) {
+      if (values[k] === start(k)) continue;
+      change[k] = lists.includes(k)
+        ? values[k]
+            .split(/[\s,،]+/)
+            .map((x) => x.trim())
+            .filter(Boolean)
+        : values[k].trim();
+    }
+    if (formsOf.includes(w.type)) {
+      const was = w.forms && w.forms.length > 0 ? w.forms : allForms;
+      if (forms.join(",") !== was.join(",")) change.forms = forms.length === allForms.length ? [] : forms;
+    }
+    if (w.type === "quic" && obfs !== !!w.obfs) change.obfs = obfs;
+    if (w.type === "dns" && stealth !== !!w.stealth) change.stealth = stealth;
+    if (newSecret) change.new_secret = true;
+    if (Object.keys(change).length === 0) {
+      props.onClose();
+      return;
+    }
+    setBusy(true);
+    setError("");
+    try {
+      await api.changeWay(props.serverId, w.n, change as WayChange);
+      props.onChanged();
+    } catch (err) {
+      setError(errorText(err));
+      setBusy(false);
+    }
+  };
+  const labels: Record<string, string> = {
+    address: t("wayAddress"),
+    name: t("wayName"),
+    host: t("cdnName"),
+    path: t("wayPath"),
+    mode: t("wayMode"),
+    target: t("realSite"),
+    server_names: t("wayServerNames"),
+    decoy: t("wayDecoy"),
+    fingerprint: t("wayFingerprint"),
+    zone: t("zone"),
+    resolvers: t("wayResolvers"),
+    record: t("wayRecord"),
+    ports: t("wayPorts"),
+    ssh_user: t("waySshUser"),
+    banner: t("wayBanner"),
+  };
+  const hints: Record<string, string> = {
+    address: t("wayAddressHelp"),
+    name: t("wayNameHelp"),
+    fingerprint: "chrome, firefox, safari, edge, ios, android",
+    mode: "packet-up, stream-up",
+    record: "txt, aaaa, a",
+    ports: "20000-20100",
+  };
+  return (
+    <Sheet title={`${label(w.type)} · ${t("edit")}`} onClose={props.onClose}>
+      <form onSubmit={submit} className="form">
+        {fields.map((k) => (
+          <Field
+            key={k}
+            label={labels[k] ?? k}
+            hint={hints[k]}
+            value={values[k] ?? ""}
+            onChange={(v) => setValues((o) => ({ ...o, [k]: v }))}
+            dir="ltr"
+          />
+        ))}
+        {formsOf.includes(w.type) && (
+          <fieldset className="choices">
+            <legend>{t("wayForms")}</legend>
+            {allForms.map((f) => (
+              <label key={f} className="check">
+                <input
+                  type="checkbox"
+                  checked={forms.includes(f)}
+                  onChange={(e) => setForms((o) => (e.target.checked ? allForms.filter((x) => x === f || o.includes(x)) : o.filter((x) => x !== f)))}
+                />
+                <span>{t(f === "whole" ? "formWhole" : f === "pieces" ? "formPieces" : "formSni")}</span>
+              </label>
+            ))}
+          </fieldset>
+        )}
+        {w.type === "quic" && (
+          <label className="check">
+            <input type="checkbox" checked={obfs} onChange={(e) => setObfs(e.target.checked)} />
+            <span>{t("quicObfs")}</span>
+          </label>
+        )}
+        {w.type === "dns" && (
+          <label className="check">
+            <input type="checkbox" checked={stealth} onChange={(e) => setStealth(e.target.checked)} />
+            <span>{t("wayStealth")}</span>
+          </label>
+        )}
+        {(w.type === "ssh" || (w.type === "quic" && w.obfs)) && (
+          <label className="check">
+            <input type="checkbox" checked={newSecret} onChange={(e) => setNewSecret(e.target.checked)} />
+            <span>{t("wayNewSecret")}</span>
+          </label>
+        )}
+        <p className="quiet small">{t("wayEditHelp")}</p>
+        <ErrorLine text={error} />
+        <div className="row">
+          <button className="primary" type="submit" disabled={busy || (formsOf.includes(w.type) && forms.length === 0)}>
+            {t("save")}
+          </button>
+          <button type="button" onClick={props.onClose}>
+            {t("cancel")}
+          </button>
+        </div>
+      </form>
+    </Sheet>
+  );
+}
+
+// A way a CDN reaches: clients come to the CDN on 443, and the CDN must
+// come on to the port the way has, speaking what it speaks.
+function behindCDN(w: Way): boolean {
+  return w.type === "cdn" || (w.type === "xhttp" && !!w.host);
+}
+
+function CDNSteps(props: { way: Way }) {
+  const { t } = useLang();
+  const w = props.way;
+  const tls = !!w.certificate;
+  const usual = tls ? 443 : 80;
+  return (
+    <details className="cdn-steps small">
+      <summary>{t("cdnStepsTitle")}</summary>
+      <ol>
+        <li>{t("cdnStepDNS", { host: w.host ?? "" })}</li>
+        <li>{t(tls ? "cdnStepFull" : "cdnStepFlexible", { host: w.host ?? "" })}</li>
+        {w.port !== usual && <li>{t("cdnStepPort", { host: w.host ?? "", port: String(w.port) })}</li>}
+        <li>{t("cdnStepOpen", { port: String(w.port) })}</li>
+        <li>{t("cdnStepTry", { host: w.host ?? "" })}</li>
+      </ol>
+    </details>
   );
 }

@@ -39,10 +39,25 @@ type Config struct {
 	// Servers is the file the servers are kept in, beside the
 	// configuration unless it is a full path.
 	Servers string `json:"servers"`
+	// Customers is the file the customers are kept in, beside the
+	// servers' unless given.
+	Customers string `json:"customers,omitempty"`
 	// BasePath is the page's secret path, "/a1b2c3d4e5f6/": the page and
 	// its API answer under it alone, and anything else is not found, as
 	// 3x-ui's webBasePath. "/" (or none) is the page at the root.
 	BasePath string `json:"base_path,omitempty"`
+}
+
+// CustomersFile is the file the customers are kept in: beside the
+// servers'.
+func (c *Config) CustomersFile() string {
+	if c.Customers != "" {
+		return c.Customers
+	}
+	if dir := filepath.Dir(c.Servers); c.Servers != "" && dir != "." {
+		return filepath.Join(dir, "customers.json")
+	}
+	return "customers.json"
 }
 
 // Base is the page's path, with a slash at each end.

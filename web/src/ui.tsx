@@ -39,8 +39,10 @@ export function Sheet(props: { title: string; onClose: () => void; children: Rea
   const titleId = useId();
   useEffect(() => {
     const before = document.activeElement as HTMLElement | null;
-    const first = ref.current?.querySelector<HTMLElement>("input, textarea, button.primary") ?? ref.current;
-    first?.focus();
+    // A form's first field; a sheet that shows something, itself, from
+    // its top (a link to copy is not where it starts).
+    const first = ref.current?.querySelector<HTMLElement>("form input:not([readonly]), form textarea:not([readonly]), form select") ?? ref.current;
+    first?.focus({ preventScroll: first === ref.current });
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") props.onClose();
     };
@@ -245,5 +247,19 @@ export function Confirm(props: { text: string; danger?: boolean; onYes: () => Pr
         </button>
       </div>
     </div>
+  );
+}
+
+// Logo is the Novra app's own icon: a way with a stop at each end, from
+// the device, below, to the internet, above; also the letter N.
+export function Logo({ className }: { className?: string }) {
+  return (
+    <svg className={className ?? "logo"} viewBox="4 4 100 100" aria-hidden="true">
+      <rect x="4" y="4" width="100" height="100" rx="24" fill="#1E2F7A" />
+      <path d="M40,71 L40,38 L68,70 L68,37" fill="none" stroke="#FFFFFF" strokeWidth="6" strokeLinecap="round" strokeLinejoin="round" />
+      <circle cx="40" cy="71" r="6" fill="#FFFFFF" />
+      <circle cx="68" cy="37" r="7.5" fill="#FFFFFF" />
+      <circle cx="68" cy="37" r="5" fill="#12A5A0" />
+    </svg>
   );
 }

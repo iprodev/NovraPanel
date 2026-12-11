@@ -6,8 +6,9 @@ import { useEffect, useState, type FormEvent } from "react";
 import { api, type User, type UserChange } from "./api";
 import * as fmt from "./format";
 import { Confirm, Ends, ErrorLine, Field, LinkBox, Meter, Qr, Sheet, StateWord, useErrorText, useLang } from "./ui";
+import { OnlineList } from "./Customers";
 
-type Asking = null | "quota" | "end" | "note" | "reset" | "newKey" | "remove";
+type Asking = null | "quota" | "end" | "devices" | "note" | "reset" | "newKey" | "remove";
 
 export function UserSheet(props: {
   serverId: string;
@@ -73,6 +74,19 @@ export function UserSheet(props: {
           {user.note && <p className="note">{user.note}</p>}
         </div>
 
+        {user.online !== undefined && (
+          <section className="routing-part">
+            <div className="part-head">
+              <h3>
+                {user.devices
+                  ? t("devicesOf", { n: fmt.number(lang, user.online.length), of: fmt.number(lang, user.devices) })
+                  : t("devicesOn", { n: fmt.number(lang, user.online.length) })}
+              </h3>
+            </div>
+            <OnlineList online={user.online} />
+          </section>
+        )}
+
         {user.link && (
           <div className="user-link">
             <Qr text={user.link} />
@@ -91,6 +105,9 @@ export function UserSheet(props: {
           </button>
           <button disabled={busy} onClick={() => setAsking("end")}>
             {t("setEnd")}
+          </button>
+          <button disabled={busy} onClick={() => setAsking("devices")}>
+            {t("setDevices")}
           </button>
           <button disabled={busy} onClick={() => setAsking("note")}>
             {t("setNote")}
@@ -128,6 +145,18 @@ export function UserSheet(props: {
             onSave={(v) => change({ expires: v.trim() })}
           />
         )}
+        {asking === "devices" && (
+          <OneField
+            label={t("devices")}
+            hint={t("devicesHelp")}
+            start={user.devices ? String(user.devices) : ""}
+            onCancel={() => setAsking(null)}
+            onSave={(v) => {
+              const n = parseInt(fmt.digitsInput(v), 10);
+              return change({ devices: Number.isFinite(n) && n > 0 ? n : 0 });
+            }}
+          />
+        )}
         {asking === "note" && <OneField label={t("note")} start={user.note ?? ""} onCancel={() => setAsking(null)} onSave={(v) => change({ note: v.trim() })} />}
         {asking === "reset" && (
           <Confirm text={t("resetConfirm", { name: user.name })} onNo={() => setAsking(null)} onYes={() => change({ reset: true })} />
@@ -151,7 +180,7 @@ export function UserSheet(props: {
   );
 }
 
-function OneField(props: { label: string; hint?: string; start: string; type?: string; onSave: (v: string) => Promise<void>; onCancel: () => void }) {
+export function OneField(props: { label: string; hint?: string; start: string; type?: string; onSave: (v: string) => Promise<void>; onCancel: () => void }) {
   const { t } = useLang();
   const [v, setV] = useState(props.start);
   const [busy, setBusy] = useState(false);

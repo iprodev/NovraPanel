@@ -4,10 +4,12 @@ go 1.26.2
 
 require golang.org/x/crypto v0.61.0
 
+require rsc.io/qr v0.2.0
+
 require (
 	github.com/andybalholm/brotli v1.0.6 // indirect
 	github.com/flynn/noise v1.1.0 // indirect
-	github.com/iprodev/novracore v0.36.0
+	github.com/iprodev/novracore v0.37.0
 	github.com/klauspost/compress v1.17.4 // indirect
 	github.com/klauspost/cpuid/v2 v2.4.2 // indirect
 	github.com/klauspost/reedsolomon v1.14.2 // indirect

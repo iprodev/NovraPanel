@@ -26,12 +26,14 @@ import (
 
 // Panel serves the page and the API the page uses.
 type Panel struct {
-	config  *configFile
-	store   *Store
-	signIns *signIns
-	web     fs.FS
-	log     *slog.Logger
-	version string
+	config    *configFile
+	store     *Store
+	customers *Customers
+	sync      syncState
+	signIns   *signIns
+	web       fs.FS
+	log       *slog.Logger
+	version   string
 
 	mu      sync.Mutex
 	remotes map[string]*remoteFor
@@ -58,7 +60,11 @@ func Open(path string, web fs.FS, logger *slog.Logger) (*Panel, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Panel{config: cf, store: store, signIns: newSignIns(), web: web, log: logger, remotes: map[string]*remoteFor{}}, nil
+	customers, err := OpenCustomers(beside(path, c.CustomersFile()))
+	if err != nil {
+		return nil, err
+	}
+	return &Panel{config: cf, store: store, customers: customers, signIns: newSignIns(), web: web, log: logger, remotes: map[string]*remoteFor{}}, nil
 }
 
 // SetVersion tells the panel the version of the program it is.
@@ -66,6 +72,9 @@ func (p *Panel) SetVersion(v string) { p.version = v }
 
 // Store is the panel's servers.
 func (p *Panel) Store() *Store { return p.store }
+
+// Customers is the panel's customers.
+func (p *Panel) Customers() *Customers { return p.customers }
 
 // Run serves the panel until ctx ends.
 func (p *Panel) Run(ctx context.Context) error {
@@ -106,6 +115,21 @@ func (p *Panel) Run(ctx context.Context) error {
 		ErrorLog:          slog.NewLogLogger(p.log.Handler(), slog.LevelDebug),
 	}
 	p.log.Info("NovraPanel", "listen", ln.Addr().String(), "path", c.Base(), "over", over, "version", p.version)
+	go func() {
+		// The customers' servers are kept in line with them, and what
+		// they use is counted.
+		t := time.NewTicker(syncEvery)
+		defer t.Stop()
+		p.syncCustomers(ctx)
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-t.C:
+				p.syncCustomers(ctx)
+			}
+		}
+	}()
 	done := make(chan error, 1)
 	go func() { done <- srv.Serve(ln) }()
 	select {
@@ -143,8 +167,27 @@ func (p *Panel) Handler() http.Handler {
 	mux.HandleFunc("PATCH /api/servers/{id}/inbounds/{n}", p.signedIn(p.forward("/api/inbounds/", "n")))
 	mux.HandleFunc("DELETE /api/servers/{id}/inbounds/{n}", p.signedIn(p.forward("/api/inbounds/", "n")))
 	mux.HandleFunc("PUT /api/servers/{id}/address", p.signedIn(p.forward("/api/address", "")))
+	mux.HandleFunc("GET /api/servers/{id}/system", p.signedIn(p.forward("/api/system", "")))
+	mux.HandleFunc("GET /api/customers", p.signedIn(p.listCustomers))
+	mux.HandleFunc("POST /api/customers", p.signedIn(p.addCustomer))
+	mux.HandleFunc("GET /api/customers/{id}", p.signedIn(p.getCustomer))
+	mux.HandleFunc("PATCH /api/customers/{id}", p.signedIn(p.changeCustomer))
+	mux.HandleFunc("DELETE /api/customers/{id}", p.signedIn(p.removeCustomer))
 	mux.HandleFunc("GET /", p.page)
-	return guard(p.underBase(mux))
+	return guard(p.customersPages(p.underBase(mux)))
+}
+
+// customersPages serves the customers' pages, under a secret path of
+// their own, outside the page's.
+func (p *Panel) customersPages(h http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		sub := p.customers.SubPath()
+		if rest, ok := strings.CutPrefix(r.URL.Path, "/"+sub+"/"); ok && sub != "" && rest != "" && !strings.Contains(rest, "/") {
+			p.publicHandler(w, r, rest)
+			return
+		}
+		h.ServeHTTP(w, r)
+	})
 }
 
 // underBase serves h under the page's secret path, read as the

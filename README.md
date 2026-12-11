@@ -75,6 +75,28 @@ or it is turned off and on, or taken away, and the server takes it at once,
 with no restart. Each change is in the users' links: give them theirs again
 from their pages. Open each way's port on the server.
 
+With NovraServer v0.26.0 or newer, *Edit* changes any of a way's settings
+(where clients reach it, its names, path, mode, target, decoy, fingerprint,
+and the rest) and *Where clients reach this server* sets one address, a domain
+or an IPv6 address, for the links and, if you tick it, for every way. A
+server's page shows its machine live, as it is now: CPU, memory, swap, disk,
+load, the network in and out, connections, and how long it has been up. Each
+user's row says how many of their devices are connected and over which ways,
+and a user can be given a number of devices: one more is refused.
+
+*Customers* are the people you sell to, each on one server or several. A
+customer has one link that holds every way of every server they are on, one
+quota, one end and one number of devices, and what they use on all their
+servers is counted together: on each server they may use what they have used
+there and what is left of the whole, checked every 30 seconds. A customer
+taken off a server keeps what they used there.
+
+Each customer has their own page, at an address of its own outside the
+panel's secret path (shown on their sheet): their use, what is left, their end,
+their devices, their link and its QR code, in Persian or English. The same
+address put in the Novra app is a subscription: the app fetches the link from
+it again, so changes to the servers reach it with nothing to send.
+
 A server's *Routing* (NovraServer v0.23.0 or newer) has its proxies, SOCKS5
 or HTTP, each with one address or several used in turn; its rules, which
 send sites (a domain and the names under it, or a list such as
@@ -102,7 +124,7 @@ The configuration is `/etc/novra-panel/config.json`: where the page answers,
 its secret path (`base_path`), its certificate (`panel.crt`, `panel.key`, or
 one from Let's Encrypt in `certs/`, read again as it is renewed), the one who
 signs in (a bcrypt hash of the password), and the file the servers are kept
-in (`servers.json`). With `-plain` the page is plain HTTP on the loopback, for a
+in (`servers.json`); the customers are in `customers.json` beside it. With `-plain` the page is plain HTTP on the loopback, for a
 proxy in front of it that adds TLS; a password is never sent in the clear on
 another address.
 
@@ -114,6 +136,8 @@ another address.
   cookie is `HttpOnly`, `SameSite=Strict`, and `Secure` over HTTPS.
 - The page loads nothing from elsewhere (its typeface is in it), under a
   strict Content-Security-Policy.
+- A customer's page shows that one customer alone, to whoever has its
+  address (a long random one); give a customer a new link and it changes.
 
 ## Building
 

@@ -303,18 +303,9 @@ textarea[dir="ltr"]::placeholder {
   min-block-size: var(--touch);
 }
 
-.mark svg {
-  inline-size: 26px;
-  block-size: 26px;
-  fill: var(--firoozeh);
-  stroke: var(--lajvard);
-  stroke-width: 1.4;
-}
-
-@media (prefers-color-scheme: dark) {
-  .mark svg {
-    stroke: var(--action);
-  }
+.mark .logo {
+  inline-size: 30px;
+  block-size: 30px;
 }
 
 .topbar nav {
@@ -931,21 +922,9 @@ code {
   padding: 24px max(20px, env(safe-area-inset-right)) 24px max(20px, env(safe-area-inset-left));
 }
 
-.login-art svg {
+.login-art .logo {
   inline-size: 96px;
   block-size: 96px;
-  fill: var(--lajvard);
-  stroke: none;
-}
-
-.login-art .inner {
-  fill: var(--firoozeh);
-}
-
-@media (prefers-color-scheme: dark) {
-  .login-art svg {
-    fill: var(--action);
-  }
 }
 
 .login-form {
@@ -1149,4 +1128,148 @@ select:focus {
   .way-actions {
     justify-content: flex-start;
   }
+}
+
+/* The machine: gauges for what fills up, facts for the rest. */
+.system {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px;
+}
+
+.gauge {
+  display: grid;
+  gap: 6px;
+  padding: 12px;
+  border-radius: var(--radius);
+  background: var(--surface);
+  border: 1.5px solid var(--line);
+}
+
+.gauge-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.gauge-top strong {
+  font-size: 1.15rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.gauge-bar {
+  block-size: 6px;
+  border-radius: 3px;
+  background: var(--track);
+  overflow: hidden;
+}
+
+.gauge-bar span {
+  display: block;
+  block-size: 100%;
+  background: var(--live);
+  transition: inline-size 0.6s ease;
+}
+
+.gauge[data-level="near"] .gauge-bar span {
+  background: var(--near);
+}
+
+.gauge[data-level="over"] .gauge-bar span {
+  background: var(--over);
+}
+
+.system-facts {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 8px 16px;
+  margin: 0;
+  padding: 12px;
+  border-radius: var(--radius);
+  background: var(--surface);
+  border: 1.5px solid var(--line);
+}
+
+.system-facts div {
+  display: grid;
+  gap: 2px;
+}
+
+.system-facts dt {
+  font-size: 0.85rem;
+  color: var(--quiet);
+}
+
+.system-facts dd {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gauge-bar span {
+    transition: none;
+  }
+}
+
+.choices {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 2px;
+}
+
+.choices legend {
+  font-weight: 600;
+  margin-block-end: 4px;
+  padding: 0;
+}
+
+.online-list .item {
+  align-items: flex-start;
+}
+
+.online-list .tag {
+  margin-inline-start: 8px;
+}
+
+/* Three places in the bar: on a phone the mark alone, and each place by
+   its icon and word. */
+@media (max-width: 560px) {
+  .mark span {
+    display: none;
+  }
+  .topbar nav {
+    gap: 0;
+  }
+  .topbar nav a {
+    padding-inline: 10px;
+  }
+}
+
+@media (max-width: 360px) {
+  .topbar nav .label {
+    display: none;
+  }
+}
+
+.cdn-steps {
+  margin-top: 6px;
+}
+.cdn-steps summary {
+  cursor: pointer;
+  color: var(--action);
+  font-weight: 600;
+}
+.cdn-steps ol {
+  margin: 6px 0 0;
+  padding-inline-start: 20px;
+  display: grid;
+  gap: 4px;
+  overflow-wrap: anywhere;
 }
