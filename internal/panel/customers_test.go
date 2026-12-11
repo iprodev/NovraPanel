@@ -3,11 +3,15 @@
 package panel
 
 import (
+	"crypto/sha256"
+	"crypto/tls"
+	"encoding/hex"
 	"encoding/json"
 	"io"
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/iprodev/novracore/server"
 )
@@ -213,5 +217,27 @@ func TestParseBytes(t *testing.T) {
 		if _, err := parseBytes(bad); err == nil {
 			t.Errorf("%q was taken", bad)
 		}
+	}
+}
+
+// A certificate of the panel's own is pinned; none, nothing.
+func TestPin(t *testing.T) {
+	p := &Panel{}
+	if p.pin() != "" {
+		t.Error("a pin with no certificate")
+	}
+	certPEM, keyPEM, err := MakeCertificate([]string{"203.0.113.7"}, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, err := tls.X509KeyPair(certPEM, keyPEM)
+	if err != nil {
+		t.Fatal(err)
+	}
+	get := func() *tls.Certificate { return &c }
+	p.cert.Store(&get)
+	sum := sha256.Sum256(c.Certificate[0])
+	if got := p.pin(); got != hex.EncodeToString(sum[:]) {
+		t.Errorf("the pin: %q", got)
 	}
 }

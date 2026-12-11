@@ -18,6 +18,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 	"unicode/utf8"
 
@@ -37,6 +38,9 @@ type Panel struct {
 
 	mu      sync.Mutex
 	remotes map[string]*remoteFor
+
+	// cert is the page's certificate as it is now, where it has one.
+	cert atomic.Pointer[func() *tls.Certificate]
 }
 
 // remoteFor is a server's client, kept while the server's line is the same.
@@ -101,6 +105,8 @@ func (p *Panel) Run(ctx context.Context) error {
 		}
 		ln = tls.NewListener(ln, &tls.Config{GetCertificate: r.GetCertificate, MinVersion: tls.VersionTLS12})
 		over = "HTTPS, certificate " + Fingerprint(*r.Certificate())
+		current := r.Certificate
+		p.cert.Store(&current)
 	}
 	// Certificates the panel got from Let's Encrypt are renewed by it.
 	if dir := filepath.Join(filepath.Dir(p.config.path), CertsDir); hasCertificates(dir) {

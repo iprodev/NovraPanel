@@ -284,7 +284,9 @@ function CustomerSheet(props: {
     }
   };
   const quietly = (c: CustomerChange) => change(c).catch(() => {});
-  const page = location.origin + cu.page;
+  // A certificate of the panel's own is pinned in the address, for the
+  // app; browsers leave the part after # alone.
+  const page = location.origin + cu.page + (cu.pin ? "#pin=" + cu.pin : "");
 
   return (
     <Sheet title={cu.name} onClose={props.onClose} wide>

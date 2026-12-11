@@ -270,6 +270,9 @@ type customerView struct {
 	Online    []customerOnline `json:"online,omitempty"`
 	// Page is the path of their page, under the panel's address.
 	Page string `json:"page"`
+	// Pin, where the page's certificate is its own, is its SHA-256, for
+	// the page's address to carry (#pin=) so that the app trusts it.
+	Pin string `json:"pin,omitempty"`
 	Link string `json:"link,omitempty"`
 }
 
@@ -287,7 +290,7 @@ type customerOnline struct {
 }
 
 func (p *Panel) customerView(cu Customer, names map[string]string) customerView {
-	v := customerView{Customer: cu, Page: "/" + p.customers.SubPath() + "/" + cu.Token}
+	v := customerView{Customer: cu, Page: "/" + p.customers.SubPath() + "/" + cu.Token, Pin: p.pin()}
 	v.Key = "" // the page is not given it
 	v.Up, v.Down = p.total(cu)
 	v.Used = v.Up + v.Down

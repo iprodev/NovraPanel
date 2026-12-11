@@ -169,6 +169,7 @@ export interface Customer {
   on: { id: string; name: string; used: number; state?: string; error?: string }[];
   online?: Online[];
   page: string;
+  pin?: string;
   link?: string;
 }
 

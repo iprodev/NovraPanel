@@ -84,8 +84,11 @@ func (p *Panel) publicHandler(w http.ResponseWriter, r *http.Request, token stri
 		}
 	}
 	data.Sub = "https://" + r.Host + r.URL.Path
-	if r.TLS == nil {
+	if r.TLS == nil && r.Header.Get("X-Forwarded-Proto") != "https" {
 		data.Sub = "http://" + r.Host + r.URL.Path
+	}
+	if pin := p.pin(); pin != "" {
+		data.Sub += "#pin=" + pin
 	}
 	h.Set("Content-Type", "text/html; charset=utf-8")
 	pageTemplate.Execute(w, data)

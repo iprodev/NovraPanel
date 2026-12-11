@@ -3,6 +3,7 @@
 package panel
 
 import (
+	"bytes"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
@@ -112,4 +113,24 @@ const CertsDir = "certs"
 func hasCertificates(dir string) bool {
 	list, err := certs.List(dir)
 	return err == nil && len(list) > 0
+}
+
+// pin is the SHA-256 of the page's certificate, in hex, where it is one of
+// its own (signed by itself): what the app is to trust for the customers'
+// pages, as no one vouches for it. Empty for one browsers take, or none.
+func (p *Panel) pin() string {
+	get := p.cert.Load()
+	if get == nil {
+		return ""
+	}
+	c := (*get)()
+	if c == nil || len(c.Certificate) == 0 {
+		return ""
+	}
+	leaf, err := x509.ParseCertificate(c.Certificate[0])
+	if err != nil || !bytes.Equal(leaf.RawIssuer, leaf.RawSubject) || leaf.CheckSignature(leaf.SignatureAlgorithm, leaf.RawTBSCertificate, leaf.Signature) != nil {
+		return ""
+	}
+	sum := sha256.Sum256(c.Certificate[0])
+	return hex.EncodeToString(sum[:])
 }

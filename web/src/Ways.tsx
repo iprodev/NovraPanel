@@ -309,7 +309,14 @@ function AddWay(props: { serverId: string; onClose: () => void; onAdded: (w: Way
           </label>
         )}
         {type !== "dns" && (
-          <Field label={`${t("port")} (${t("optional")})`} hint={t("wayPortHelp")} value={port} onChange={setPort} dir="ltr" inputMode="numeric" />
+          <Field
+            label={`${t("port")} (${t("optional")})`}
+            hint={t(type === "cdn" || (type === "xhttp" && host.trim()) ? "cdnPortHelp" : "wayPortHelp")}
+            value={port}
+            onChange={setPort}
+            dir="ltr"
+            inputMode="numeric"
+          />
         )}
         <ErrorLine text={error} />
         <div className="row">
@@ -350,7 +357,7 @@ function MoveWay(props: { serverId: string; way: Way; onClose: () => void; onMov
   return (
     <Sheet title={`${label(props.way.type)} · ${t("port")}`} onClose={props.onClose}>
       <form onSubmit={submit} className="form">
-        <Field label={t("newPort")} hint={t("newPortHelp")} value={port} onChange={setPort} dir="ltr" inputMode="numeric" required />
+        <Field label={t("newPort")} hint={t(behindCDN(props.way) ? "cdnPortHelp" : "newPortHelp")} value={port} onChange={setPort} dir="ltr" inputMode="numeric" required />
         <ErrorLine text={error} />
         <div className="row">
           <button className="primary" type="submit" disabled={busy || !port.trim() || port === String(props.way.port)}>
