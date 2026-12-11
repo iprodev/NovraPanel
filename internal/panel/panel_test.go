@@ -15,6 +15,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -574,5 +575,52 @@ func TestRoutingThroughThePanel(t *testing.T) {
 	var fl failure
 	if code := b.call("PUT", "/api/servers/"+sv.ID+"/routing", server.Routing{Default: "nowhere"}, &fl); code < 400 || !strings.Contains(fl.Error, "nowhere") {
 		t.Errorf("a routing the server refuses: %d %+v", code, fl)
+	}
+}
+
+// A server's ways in, added, turned off, moved and taken away through
+// the panel; the server takes each at once.
+func TestWaysThroughThePanel(t *testing.T) {
+	line, _ := novraServer(t)
+	tp := newPanel(t)
+	b := tp.browser(t)
+	b.signIn()
+	var sv serverView
+	if code := b.call("POST", "/api/servers", map[string]string{"line": line}, &sv); code != http.StatusCreated {
+		t.Fatalf("adding: %d", code)
+	}
+	base := "/api/servers/" + sv.ID + "/inbounds"
+	var ways []server.WayView
+	if code := b.call("GET", base, nil, &ways); code != http.StatusOK || len(ways) != 1 || ways[0].State != "serving" {
+		t.Fatalf("the ways: %d %+v", code, ways)
+	}
+	var w server.WayView
+	if code := b.call("POST", base, server.WaySpec{Type: "ssh"}, &w); code != http.StatusCreated || w.N != 2 || w.State != "serving" {
+		t.Fatalf("adding a way: %d %+v", code, w)
+	}
+	off := true
+	if code := b.call("PATCH", base+"/2", server.ChangeWayRequest{Disabled: &off}, &w); code != http.StatusOK || w.State != "off" {
+		t.Fatalf("turning it off: %d %+v", code, w)
+	}
+	port, _ := strconv.Atoi(freePort(t))
+	if code := b.call("PATCH", base+"/2", server.ChangeWayRequest{Port: port}, &w); code != http.StatusOK || w.Port != port {
+		t.Fatalf("moving it: %d %+v", code, w)
+	}
+	var fl failure
+	if code := b.call("POST", base, server.WaySpec{Type: "pigeon"}, &fl); code != http.StatusBadRequest || !strings.Contains(fl.Error, "pigeon") {
+		t.Errorf("a way the server refuses: %d %+v", code, fl)
+	}
+	if code := b.call("DELETE", base+"/2", nil, nil); code != http.StatusNoContent {
+		t.Fatalf("taking it away: %d", code)
+	}
+	if code := b.call("DELETE", base+"/9", nil, &fl); code != http.StatusNotFound {
+		t.Errorf("taking away a way that is not there: %d %+v", code, fl)
+	}
+	var st server.StatusView
+	if code := b.call("PUT", "/api/servers/"+sv.ID+"/address", map[string]string{"address": "203.0.113.9"}, &st); code != http.StatusOK || st.Address != "203.0.113.9" {
+		t.Errorf("the address: %d %+v", code, st)
+	}
+	if code := b.call("GET", base, nil, &ways); code != http.StatusOK || len(ways) != 1 {
+		t.Errorf("the ways after: %d %+v", code, ways)
 	}
 }

@@ -10,6 +10,7 @@ import { Figure } from "./Servers";
 import { Confirm, Ends, ErrorLine, Field, LinkBox, Meter, Qr, Sheet, StateWord, useErrorText, useLang } from "./ui";
 import { UserSheet } from "./UserSheet";
 import { RoutingSheet } from "./Routing";
+import { WaysSection } from "./Ways";
 
 export function ServerPage({ id, user }: { id: string; user?: string }) {
   const { lang, t } = useLang();
@@ -107,15 +108,12 @@ export function ServerPage({ id, user }: { id: string; user?: string }) {
           <p className="quiet small">
             {st.version && <span dir="ltr">{t("serverVersion", { v: st.version })}</span>}
             {st.since && <span>{t("since", { date: fmt.date(lang, st.since) })}</span>}
-            {st.inbounds?.length > 0 && (
-              <span>
-                {t("ways")}: <span dir="ltr">{st.inbounds.map((i) => i.type).join(" · ")}</span>
-              </span>
-            )}
             {updated && <span>{t("lastUpdated", { time: fmt.time(lang, updated) })}</span>}
           </p>
         </>
       )}
+
+      {server && !server.error && <WaysSection serverId={id} address={st?.address} onChanged={load} />}
 
       {users && (
         <>
@@ -175,7 +173,7 @@ export function ServerPage({ id, user }: { id: string; user?: string }) {
       )}
       {added && (
         <Sheet title={added.name} onClose={() => setAdded(null)}>
-          <p>{t("added", { name: added.name })}</p>
+          <p>{added.link ? t("added", { name: added.name }) : t("noLinkYet", { name: added.name })}</p>
           {added.link && (
             <>
               <Qr text={added.link} />

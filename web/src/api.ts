@@ -7,6 +7,43 @@ export interface Inbound {
   listen: string;
   name?: string;
   zone?: string;
+  n?: number;
+  state?: string;
+  error?: string;
+}
+
+// A way in, as the server shows it: no secrets. State is "serving",
+// "failed" (error says why) or "off".
+export interface Way {
+  n: number;
+  type: string;
+  listen: string;
+  sockets: string[];
+  port: number;
+  reach?: string;
+  name?: string;
+  zone?: string;
+  host?: string;
+  target?: string;
+  disabled: boolean;
+  state?: "serving" | "failed" | "off" | "";
+  error?: string;
+}
+
+export interface NewWay {
+  type: string;
+  port?: number;
+  target?: string;
+  ssh_user?: string;
+  host?: string;
+  zone?: string;
+  ports?: string;
+  obfs?: boolean;
+}
+
+export interface WayChange {
+  port?: number;
+  disabled?: boolean;
 }
 
 export interface Status {
@@ -18,6 +55,7 @@ export interface Status {
   up: number;
   down: number;
   inbounds: Inbound[];
+  address?: string;
 }
 
 export interface ServerView {
@@ -168,6 +206,12 @@ export const api = {
   changeUser: (id: string, name: string, c: UserChange) =>
     call<User>("PATCH", `api/servers/${enc(id)}/users/${enc(name)}`, c),
   removeUser: (id: string, name: string) => call<void>("DELETE", `api/servers/${enc(id)}/users/${enc(name)}`),
+
+  ways: (id: string) => call<Way[]>("GET", `api/servers/${enc(id)}/inbounds`),
+  addWay: (id: string, w: NewWay) => call<Way>("POST", `api/servers/${enc(id)}/inbounds`, w),
+  changeWay: (id: string, n: number, c: WayChange) => call<Way>("PATCH", `api/servers/${enc(id)}/inbounds/${n}`, c),
+  removeWay: (id: string, n: number) => call<void>("DELETE", `api/servers/${enc(id)}/inbounds/${n}`),
+  setAddress: (id: string, address: string) => call<Status>("PUT", `api/servers/${enc(id)}/address`, { address }),
 
   routing: (id: string) => call<Routing>("GET", `api/servers/${enc(id)}/routing`),
   setRouting: (id: string, r: Routing) => call<Routing>("PUT", `api/servers/${enc(id)}/routing`, r),

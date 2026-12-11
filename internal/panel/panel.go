@@ -138,6 +138,11 @@ func (p *Panel) Handler() http.Handler {
 	mux.HandleFunc("DELETE /api/servers/{id}/users/{name}", p.signedIn(p.forward("/api/users/", "name")))
 	mux.HandleFunc("GET /api/servers/{id}/routing", p.signedIn(p.forward("/api/routing", "")))
 	mux.HandleFunc("PUT /api/servers/{id}/routing", p.signedIn(p.forward("/api/routing", "")))
+	mux.HandleFunc("GET /api/servers/{id}/inbounds", p.signedIn(p.forward("/api/inbounds", "")))
+	mux.HandleFunc("POST /api/servers/{id}/inbounds", p.signedIn(p.forward("/api/inbounds", "")))
+	mux.HandleFunc("PATCH /api/servers/{id}/inbounds/{n}", p.signedIn(p.forward("/api/inbounds/", "n")))
+	mux.HandleFunc("DELETE /api/servers/{id}/inbounds/{n}", p.signedIn(p.forward("/api/inbounds/", "n")))
+	mux.HandleFunc("PUT /api/servers/{id}/address", p.signedIn(p.forward("/api/address", "")))
 	mux.HandleFunc("GET /", p.page)
 	return guard(p.underBase(mux))
 }
@@ -572,9 +577,14 @@ func (p *Panel) forward(base, param string) http.HandlerFunc {
 			return
 		}
 		if r.Method != http.MethodGet {
-			if base == "/api/routing" {
+			switch {
+			case base == "/api/routing":
 				p.log.Info("the routing was changed", "server", sv.Name)
-			} else {
+			case strings.HasPrefix(base, "/api/inbounds"):
+				p.log.Info("a way in was changed", "server", sv.Name, "how", r.Method, "way", r.PathValue(param))
+			case base == "/api/address":
+				p.log.Info("the server's address was changed", "server", sv.Name)
+			default:
 				p.log.Info("a user was changed", "server", sv.Name, "how", r.Method, "user", r.PathValue(param))
 			}
 		}

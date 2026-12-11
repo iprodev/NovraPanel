@@ -1061,3 +1061,92 @@ select:focus {
   outline: none;
   border-color: var(--focus);
 }
+
+/* The ways in: each a row, with its state, where it is reached, what it
+   listens on, and what can be done with it. */
+.ways {
+  display: grid;
+  gap: 10px;
+}
+
+.plain-list .way {
+  align-items: flex-start;
+}
+
+.way-what {
+  display: grid;
+  gap: 2px;
+}
+
+.way-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.way[data-state="off"] strong {
+  color: var(--quiet);
+}
+
+.way[data-state="failed"] {
+  border-color: var(--over);
+}
+
+.way-error {
+  color: var(--over);
+  overflow-wrap: anywhere;
+}
+
+.way-actions {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.empty-ways {
+  padding: 14px;
+  border: 1.5px dashed var(--line);
+  border-radius: 10px;
+  color: var(--quiet);
+}
+
+.note {
+  padding: 10px 12px;
+  border-inline-start: 3px solid var(--near);
+  background: var(--surface);
+  border-radius: 6px;
+  font-size: 0.92rem;
+}
+
+.link-button {
+  font: inherit;
+  min-block-size: auto;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--action);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.check {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-block-size: var(--touch);
+}
+
+.check input {
+  inline-size: 20px;
+  block-size: 20px;
+  accent-color: var(--action);
+}
+
+@media (max-width: 560px) {
+  .plain-list .way {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .way-actions {
+    justify-content: flex-start;
+  }
+}

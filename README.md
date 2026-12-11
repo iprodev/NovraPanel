@@ -7,8 +7,9 @@ servers are managed: whether each server answers, its figures, and its users,
 who are added (their link and its QR code at once), given more days or
 another quota, turned off and on, given a new link, and removed; and each
 server's routing, which sites go through a proxy (LightWarp's WARP pool, say),
-which nowhere, and which directly. In Persian and English, made for a phone
-first.
+which nowhere, and which directly; and each server's ways in, added, moved
+to another port, turned off and on, and taken away, which the server takes at
+once. In Persian and English, made for a phone first.
 
 It reaches each server through the server's own management API, over HTTPS,
 trusting the one certificate the server named; the page never sees a
@@ -56,6 +57,23 @@ can: the line holds the token that lets the panel change the server's users,
 so keep it to yourself. A server installed with `install.sh -panel 8090`
 prints the line at the end. If the server's API is moved or its token
 changed, give the panel its new line (the server's menu, *Give a new line*).
+
+A server can also be set up from the panel alone (NovraServer v0.25.0 or
+newer): installed bare, with no way in and no user, it prints its line, and
+the panel adds the rest:
+
+```sh
+curl -fsSL https://github.com/iprodev/NovraServer/releases/latest/download/install.sh |
+  sudo sh -s -- -bare -panel 8090
+```
+
+A server's *Ways in* (NovraServer v0.25.0 or newer) lists each way with where
+clients reach it, what it listens on, and whether it serves; one that cannot
+listen says why. *Add a way* puts a new one (TLS, reality, XHTTP, QUIC, SSH, a
+CDN's, DNS) on a free port, or on the one you give; a way's port is changed,
+or it is turned off and on, or taken away, and the server takes it at once,
+with no restart. Each change is in the users' links: give them theirs again
+from their pages. Open each way's port on the server.
 
 A server's *Routing* (NovraServer v0.23.0 or newer) has its proxies, SOCKS5
 or HTTP, each with one address or several used in turn; its rules, which
