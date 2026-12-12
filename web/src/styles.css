@@ -1273,3 +1273,118 @@ select:focus {
   gap: 4px;
   overflow-wrap: anywhere;
 }
+
+/* Trying the ways from the panel. */
+
+.checks {
+  display: grid;
+  gap: 10px;
+}
+
+.plain-list .check,
+.plain-list .update {
+  display: grid;
+  gap: 4px;
+  justify-content: stretch;
+}
+
+.plain-list .check[data-ok="no"] {
+  border-color: var(--over);
+}
+
+.check-top,
+.update-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.check-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.87rem;
+  font-weight: 600;
+  color: var(--live);
+}
+
+.check[data-ok="no"] .check-state {
+  color: var(--over);
+}
+
+.check-why {
+  line-height: 1.6;
+}
+
+.adopt {
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+}
+
+/* Updates and backup. */
+
+.update-list {
+  inline-size: 100%;
+}
+
+.update .row.tight {
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.waiting {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--near);
+}
+
+.update pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-block-size: 14rem;
+  overflow: auto;
+  font-size: 0.8rem;
+}
+
+a.button {
+  display: inline-flex;
+  align-items: center;
+  font-weight: 600;
+  min-block-size: var(--touch);
+  padding: 0 18px;
+  border-radius: 10px;
+  background: var(--surface-2);
+  color: var(--ink);
+  text-decoration: none;
+}
+
+a.button:hover {
+  background: color-mix(in srgb, var(--surface-2) 80%, var(--ink));
+}
+
+/* Two ways to one end, side by side. */
+
+.tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  padding: 3px;
+  gap: 3px;
+  border-radius: 12px;
+  background: var(--surface-2);
+}
+
+.tabs button {
+  background: transparent;
+  padding: 0 8px;
+  font-size: 0.93rem;
+}
+
+.tabs button[aria-selected="true"] {
+  background: var(--surface);
+  box-shadow: 0 0 0 1px var(--line);
+}

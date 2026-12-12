@@ -38,6 +38,8 @@ type Panel struct {
 
 	mu      sync.Mutex
 	remotes map[string]*remoteFor
+	joins   joins
+	latest  latest
 
 	// cert is the page's certificate as it is now, where it has one.
 	cert atomic.Pointer[func() *tls.Certificate]
@@ -121,6 +123,7 @@ func (p *Panel) Run(ctx context.Context) error {
 		ErrorLog:          slog.NewLogLogger(p.log.Handler(), slog.LevelDebug),
 	}
 	p.log.Info("NovraPanel", "listen", ln.Addr().String(), "path", c.Base(), "over", over, "version", p.version)
+	go p.claim(ctx)
 	go func() {
 		// The customers' servers are kept in line with them, and what
 		// they use is counted.
@@ -174,6 +177,14 @@ func (p *Panel) Handler() http.Handler {
 	mux.HandleFunc("DELETE /api/servers/{id}/inbounds/{n}", p.signedIn(p.forward("/api/inbounds/", "n")))
 	mux.HandleFunc("PUT /api/servers/{id}/address", p.signedIn(p.forward("/api/address", "")))
 	mux.HandleFunc("GET /api/servers/{id}/system", p.signedIn(p.forward("/api/system", "")))
+	mux.HandleFunc("POST /api/servers/{id}/check", p.signedIn(p.checkWays))
+	mux.HandleFunc("POST /api/servers/{id}/adopt", p.signedIn(p.adopt))
+	mux.HandleFunc("GET /api/updates", p.signedIn(p.getUpdates))
+	mux.HandleFunc("POST /api/updates", p.signedIn(p.askUpdates))
+	mux.HandleFunc("GET /api/backup", p.signedIn(p.backup))
+	mux.HandleFunc("POST /api/restore", p.signedIn(p.restore))
+	mux.HandleFunc("POST /api/join", p.signedIn(p.newJoin))
+	mux.HandleFunc("GET /api/join/{token}", p.signedIn(p.getJoin))
 	mux.HandleFunc("GET /api/customers", p.signedIn(p.listCustomers))
 	mux.HandleFunc("POST /api/customers", p.signedIn(p.addCustomer))
 	mux.HandleFunc("GET /api/customers/{id}", p.signedIn(p.getCustomer))
@@ -188,9 +199,15 @@ func (p *Panel) Handler() http.Handler {
 func (p *Panel) customersPages(h http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		sub := p.customers.SubPath()
-		if rest, ok := strings.CutPrefix(r.URL.Path, "/"+sub+"/"); ok && sub != "" && rest != "" && !strings.Contains(rest, "/") {
-			p.publicHandler(w, r, rest)
-			return
+		if rest, ok := strings.CutPrefix(r.URL.Path, "/"+sub+"/"); ok && sub != "" && rest != "" {
+			if token, ok := strings.CutPrefix(rest, "join/"); ok && token != "" && !strings.Contains(token, "/") {
+				p.joinHandler(w, r, token)
+				return
+			}
+			if !strings.Contains(rest, "/") {
+				p.publicHandler(w, r, rest)
+				return
+			}
 		}
 		h.ServeHTTP(w, r)
 	})
@@ -540,6 +557,7 @@ func (p *Panel) addServer(w http.ResponseWriter, r *http.Request) {
 		p.storeFailed(w, err)
 		return
 	}
+	p.manage(r.Context(), sv, r.Host)
 	p.log.Info("a server was added", "server", sv.Name, "host", sv.Host)
 	writeJSON(w, http.StatusCreated, p.withStatus(r.Context(), sv))
 }

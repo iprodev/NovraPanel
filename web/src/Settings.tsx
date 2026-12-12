@@ -3,6 +3,7 @@ import { useState, type FormEvent } from "react";
 import { api, type Me } from "./api";
 import type { Lang } from "./i18n";
 import { ErrorLine, Field, useErrorText, useLang } from "./ui";
+import { BackupCard, UpdatesCard } from "./Upkeep";
 
 export function Settings(props: { me: Me; lang: Lang; onLang: (l: Lang) => void; onSignedOut: () => void }) {
   const { t } = useLang();
@@ -47,6 +48,10 @@ export function Settings(props: { me: Me; lang: Lang; onLang: (l: Lang) => void;
           </button>
         </div>
       </div>
+
+      <UpdatesCard />
+
+      <BackupCard />
 
       <form className="setting form" onSubmit={submit}>
         <h2>{t("changePassword")}</h2>

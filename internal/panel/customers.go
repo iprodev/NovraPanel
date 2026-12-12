@@ -281,3 +281,40 @@ func newToken() string {
 	rand.Read(b)
 	return base64.RawURLEncoding.EncodeToString(b)
 }
+
+// EnsureSubPath makes the secret path the customers' pages and the join
+// addresses are under, where there is none yet, and returns it.
+func (c *Customers) EnsureSubPath() (string, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if err := c.loadLocked(); err != nil {
+		return "", err
+	}
+	if c.file.SubPath == "" {
+		c.file.SubPath = strings.Trim(NewBasePath(), "/")
+		if err := c.saveLocked(); err != nil {
+			return "", err
+		}
+	}
+	return c.file.SubPath, nil
+}
+
+// snapshot is the customers' file as it is, for a backup.
+func (c *Customers) snapshot() (customersFile, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if err := c.loadLocked(); err != nil {
+		return customersFile{}, err
+	}
+	f := c.file
+	f.Customers = cloneCustomers(f.Customers)
+	return f, nil
+}
+
+// replace puts a backup's customers in the place of every customer.
+func (c *Customers) replace(f customersFile) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.file = f
+	return c.saveLocked()
+}

@@ -3,7 +3,7 @@
 // removed here.
 
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
-import { api, type ServerView, type User } from "./api";
+import { api, checkUser, type Customer, type ServerView, type User } from "./api";
 import { go, href } from "./App";
 import * as fmt from "./format";
 import { Figure } from "./Servers";
@@ -13,6 +13,7 @@ import { RoutingSheet } from "./Routing";
 import { WaysSection } from "./Ways";
 import { SystemCard } from "./System";
 import { WaysOf } from "./Customers";
+import { AdoptBanner, CheckCard } from "./Checks";
 
 export function ServerPage({ id, user }: { id: string; user?: string }) {
   const { lang, t } = useLang();
@@ -27,13 +28,16 @@ export function ServerPage({ id, user }: { id: string; user?: string }) {
   const [routing, setRouting] = useState(false);
   const [busy, setBusy] = useState(false);
   const [updated, setUpdated] = useState<Date | null>(null);
+  const [customers, setCustomers] = useState<Customer[] | null>(null);
 
   const load = useCallback(async () => {
     setBusy(true);
     try {
       const [s, u] = await Promise.all([api.server(id), api.users(id).catch((e) => Promise.reject(e))]);
       setServer(s);
-      setUsers(u);
+      // The panel's own user, for trying the ways, is no one's.
+      setUsers(u.filter((x) => x.name !== checkUser));
+      api.customers().then(setCustomers, () => {});
       setError("");
       setUpdated(new Date());
     } catch (e) {
@@ -118,6 +122,16 @@ export function ServerPage({ id, user }: { id: string; user?: string }) {
       {server && !server.error && <SystemCard serverId={id} />}
 
       {server && !server.error && <WaysSection serverId={id} address={st?.address} onChanged={load} />}
+
+      {server && !server.error && <CheckCard serverId={id} />}
+
+      {users && customers && (
+        <AdoptBanner
+          serverId={id}
+          count={users.filter((u) => u.name !== "keyless" && !customers.some((c) => c.name === u.name && c.servers.includes(id))).length}
+          onDone={load}
+        />
+      )}
 
       {users && (
         <>

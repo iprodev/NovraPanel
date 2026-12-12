@@ -36,7 +36,7 @@ signin() {
 }
 
 echo "— a first installation"
-sh install.sh -binary bin/novra-panel -name 127.0.0.1 > "$work/out"
+sh install.sh -binary bin/novra-panel -name 127.0.0.1 -no-server > "$work/out"
 cat "$work/out"
 password=$(sed -n 's/^ *password: //p' "$work/out")
 page=$(sed -n 's/^ *address: *//p' "$work/out" | head -n 1)
@@ -46,6 +46,7 @@ check "the page is under a secret path" 'case "$page" in https://127.0.0.1:7443/
 check "elsewhere there is nothing" '[ "$(curl -sk -o /dev/null -w "%{http_code}" https://127.0.0.1:7443/)" = 404 ] && [ "$(curl -sk -o /dev/null -w "%{http_code}" https://127.0.0.1:7443/api/me)" = 404 ]'
 check "info says where it is" 'novra-panel info | grep -q ":7443/${page#https://*/}/"'
 check "the service runs" 'systemctl is-active --quiet novra-panel'
+check "the watcher for updates runs" 'systemctl is-active --quiet novra-panel-update.path && [ -e /etc/novra-panel/updater ]'
 check "it runs as its own user" '[ "$(ps -o user= -p "$(systemctl show -p MainPID --value novra-panel)")" = novra-panel ]'
 check "its files are its own" '[ "$(stat -c %U:%a /etc/novra-panel/config.json)" = novra-panel:600 ] && [ "$(stat -c %U:%a /etc/novra-panel/panel.key)" = novra-panel:600 ]'
 check "the page is served" 'curl -sk "$page/" | grep -q "id=\"root\""'
@@ -98,6 +99,52 @@ code=$(curl -sk -o "$work/routing" -w '%{http_code}' -b "$work/cookies" -X PUT -
 	"$page/api/servers/$id/routing")
 cat "$work/routing"; echo
 check "the routing is changed through the panel" '[ "$code" = 200 ] && novra-server routing show | grep -q "openai.com -> lightwarp"'
+sh "$work/server-install.sh" -uninstall -purge > /dev/null
+
+echo "— a server that joins by the line Add server gives"
+signin "$new" > /dev/null
+curl -sk -b "$work/cookies" -X POST -H 'X-Novra-Panel: 1' "$page/api/join" > "$work/join"
+cat "$work/join"; echo
+jpath=$(sed -n 's/.*"path":"\([^"]*\)".*/\1/p' "$work/join")
+jpin=$(sed -n 's/.*"pin":"\([0-9a-f]*\)".*/\1/p' "$work/join")
+jtoken=$(sed -n 's/.*"token":"\([^"]*\)".*/\1/p' "$work/join")
+check "Add server made an address" '[ -n "$jpath" ] && [ -n "$jpin" ]'
+sh "$work/server-install.sh" -join "https://127.0.0.1:7443$jpath#pin=$jpin" > "$work/server-out" 2>&1 || true
+cat "$work/server-out"
+check "the server says it is in the panel" 'grep -q "This server is in the panel now" "$work/server-out"'
+curl -sk -b "$work/cookies" "$page/api/join/$jtoken" > "$work/joined"
+check "the panel says the address was used" 'grep -q "\"server\":\"" "$work/joined"'
+check "the server made no user of its own" '! novra-server user list | grep -q "^user1 "'
+check "the server knows the panel manages it" 'grep -q "\"panel\": \"NovraPanel at " /etc/novra-server/config.json'
+sh "$work/server-install.sh" -uninstall -purge > /dev/null
+
+echo "— the one command: the panel, and a server on the same machine"
+sh install.sh -uninstall -purge > /dev/null
+sh install.sh -binary bin/novra-panel > "$work/one"
+cat "$work/one"
+password=$(sed -n 's/^ *password: //p' "$work/one")
+page=$(sed -n 's/^ *address: *//p' "$work/one" | head -n 1)
+page=${page%/}
+check "it says the server is installed and in the panel" 'grep -q "novra-server is installed on this machine too, and is in the panel" "$work/one"'
+check "it says every port to open, the page's and the server's" 'grep -q "^Open TCP port [0-9]* (the page), TCP port" "$work/one"'
+check "the server runs" 'systemctl is-active --quiet novra-server'
+check "the server's API stays on the loopback" 'novra-server api | grep -q "^127.0.0.1:"'
+check "the server made no user of its own" '! novra-server user list | grep -q "^user1 "'
+check "signed in" '[ "$(signin "$password")" = 200 ]'
+curl -sk -b "$work/cookies" "$page/api/servers" > "$work/servers"
+cat "$work/servers"; echo
+check "the panel has the server, which answers" 'grep -q "\"host\":\"127.0.0.1:" "$work/servers" && ! grep -q "\"error\"" "$work/servers"'
+id=$(sed -n 's/.*"id":"\([0-9a-f]*\)".*/\1/p' "$work/servers" | head -n 1)
+code=$(curl -sk -o "$work/customer" -w '%{http_code}' -b "$work/cookies" -H 'Content-Type: application/json' -H 'X-Novra-Panel: 1' \
+	--data '{"name":"ali","quota":"10GB","days":30}' "$page/api/customers")
+cat "$work/customer"; echo
+check "a customer is added on it" '[ "$code" = 201 ] && grep -q "\"link\":\"novra://" "$work/customer"'
+code=$(curl -sk -o "$work/check" -w '%{http_code}' -b "$work/cookies" -X POST -H 'X-Novra-Panel: 1' "$page/api/servers/$id/check")
+cat "$work/check"; echo
+check "its ways are tried from the panel" '[ "$code" = 200 ] && grep -q "\"kind\":\"tls\"" "$work/check"'
+curl -sk -b "$work/cookies" "$page/api/updates" > "$work/updates"
+cat "$work/updates"; echo
+check "the updates say the panel and the server can be brought up to date" 'grep -q "\"panel\":{[^}]*\"can\":true" "$work/updates" && grep -q "\"servers\":\[{[^]]*\"can\":true" "$work/updates"'
 sh "$work/server-install.sh" -uninstall -purge > /dev/null
 
 echo "— removed"

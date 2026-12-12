@@ -17,26 +17,26 @@ server's token.
 
 ## Setting it up
 
-On a Linux machine with systemd (the machine of one of the servers will do):
+On a Linux machine with systemd, one line:
 
 ```sh
 curl -fsSL https://github.com/iprodev/NovraPanel/releases/latest/download/install.sh | sudo sh
 ```
 
-At a terminal it asks, as 3x-ui's does: the page's port (7443, or a free one
-where that is taken), its secret path (one at random if you give none), the
-name and password to sign in with, and its certificate: the panel's own, or
-one from Let's Encrypt for a domain that points to the machine or for the
-machine's IP address, which the panel renews. Then it prints the page's
-address, with its path: anywhere else the machine answers that there is
-nothing. With the panel's own certificate the browser warns the first time;
-the installer prints its fingerprint, to compare with what the browser
-shows. Open the page's TCP port to the machine.
+It asks nothing. It sets the panel up on a free port with a secret path, a
+name and a password; gets the page a certificate from Let's Encrypt for the
+machine's IP address where it can (so the browser does not warn), its own
+where it cannot; installs a Novra server on the same machine with its usual
+ways (TLS, XHTTP, SSH, QUIC), already in the panel; and prints the page's
+address, the name and password, and the ports to open. Open them in the
+machine's firewall and at the provider: the installer says which, with the
+commands, and opens none itself. `-no-server` leaves the server out;
+`-advanced` asks the old questions (port, path, name, certificate) instead.
 
 `install.sh -help` lists the options, which say the same without questions:
 `-listen`, `-path`, `-admin`, `-le NAME|IP` (with `-webroot DIR` where port
 80 has a website), `-name` for a name the page is reached by, `-add` to add a
-server at once, `-yes`, and `-uninstall`.
+server at once, `-no-server`, `-advanced`, `-yes`, and `-uninstall`.
 
 Afterwards `novra-panel`, alone at a terminal, opens a menu: the address and
 the name, a new port, path, name or password, a certificate from Let's
@@ -44,19 +44,31 @@ Encrypt, the servers, a restart, the log, an update, uninstalling.
 
 ## Adding a server
 
-On each Novra server (NovraServer v0.22.0 or newer):
+In the page, *Add a server* gives one line. Run it, as root, on a fresh
+machine: it installs a Novra server with its usual ways and hands it to the
+panel, where it shows by itself. The line works once, within an hour, and
+holds a secret: give it to no one. The new machine must reach the page at the
+address it was opened at, over HTTPS.
+
+A server installed before (NovraServer v0.22.0 or newer) is added by its line:
 
 ```sh
 sudo novra-server panel -listen 8090
 sudo systemctl restart novra-server
 ```
 
-It prints one line, `novra-api://…`; in the page, *Add a server* and paste
-it. Open TCP port 8090 on that server, to the panel's machine alone if you
-can: the line holds the token that lets the panel change the server's users,
-so keep it to yourself. A server installed with `install.sh -panel 8090`
-prints the line at the end. If the server's API is moved or its token
-changed, give the panel its new line (the server's menu, *Give a new line*).
+It prints one line, `novra-api://…`; in the page, *Add a server*, *By its
+line*, and paste it. Open TCP port 8090 on that server, to the panel's machine
+alone if you can: the line holds the token that lets the panel change the
+server's users, so keep it to yourself. If the server's API is moved or its
+token changed, give the panel its new line (the server's menu, *Give a new
+line*).
+
+A server the panel manages knows it (NovraServer v0.27.0 or newer): changing
+its users by hand there says so, since the panel sets its customers back. Users
+a server had before it came to the panel are shown on its page, with *Make
+them customers*: each becomes a customer with the same key, so their links go
+on working.
 
 A server can also be set up from the panel alone (NovraServer v0.25.0 or
 newer): installed bare, with no way in and no user, it prints its line, and
@@ -103,6 +115,33 @@ send sites (a domain and the names under it, or a list such as
 `geosite:netflix`), addresses (or `geoip:ir`), ports or a network to a proxy,
 directly, or nowhere, the first that fits deciding; and where everything
 else goes. It is saved whole, and the server takes it at once.
+
+## Trying the ways
+
+A server's *Try the ways* tries each of its ways from the panel's machine as a
+client would, through to the internet, and says for each that fails what is
+wrong and what to do: a port a firewall closes, nothing listening, a
+certificate or name that is not the way's, a DNS record that is missing; for a
+CDN way, a name not proxied at Cloudflare, an SSL mode that does not fit
+(525, 526), an origin port Cloudflare cannot reach, WebSockets off; for a DNS
+way, an NS record that is missing or points elsewhere. A server on the panel's
+own machine is tried from inside it, which a firewall at the provider does not
+stop: try it from a phone too.
+
+## Updates
+
+*Settings*, *Updates* shows the panel and each server (NovraServer v0.27.0 or
+newer) with their versions and the newest releases, and updates any of them,
+or everything, from there: each machine fetches its release, checks it and
+restarts, with no SSH. A machine set up before needs its installer run once
+more, and then it can be updated from the page.
+
+## Backup
+
+*Settings*, *Backup* downloads one file with the servers (and the keys to
+reach them) and the customers (and theirs), to keep or to move the panel to
+another machine, where *Restore from a file* puts it in place. Keep it like a
+password.
 
 ## Commands
 

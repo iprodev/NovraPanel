@@ -7,10 +7,13 @@
 #
 #   curl -fsSL https://github.com/iprodev/NovraPanel/releases/latest/download/install.sh | sudo sh
 #
-# At a terminal it asks, as 3x-ui does: the port, the page's secret path,
-# the name and password of the one who signs in, and the certificate (the
-# panel's own, or Let's Encrypt's for a domain or this machine's address).
-# Afterwards, novra-panel alone opens a menu that changes them.
+# It asks nothing: the page on port 7443 (or one that is free) under a
+# secret path, a password made at random, a certificate from Let's Encrypt
+# for this machine's address where port 80 lets it check, else its own; and
+# novra-server installed on this machine too, in the panel at once. More
+# servers are added from the page (Add server gives one line to run on
+# each). -advanced asks instead, as 3x-ui does. Afterwards, novra-panel
+# alone opens a menu that changes them.
 #
 # Run again, it brings the program to the newest release and keeps the
 # configuration, the password and the servers. `sh install.sh -help` says
@@ -28,6 +31,10 @@ BIN=/usr/local/bin/novra-panel
 DIR=/etc/novra-panel
 CONFIG=$DIR/config.json
 UNIT=/etc/systemd/system/novra-panel.service
+UPDATER=/usr/local/lib/novra-panel/update
+UPDATER_PATH=/etc/systemd/system/novra-panel-update.path
+UPDATER_SERVICE=/etc/systemd/system/novra-panel-update.service
+SERVER_INSTALL=https://github.com/iprodev/NovraServer/releases/latest/download/install.sh
 SERVICE=novra-panel
 RUNAS=novra-panel
 
@@ -64,6 +71,11 @@ Afterwards: novra-panel, alone, opens a menu.
   -from URL         where the release's files are, if not on GitHub
   -binary FILE      install this file instead of fetching a release
 
+  -no-server        no novra-server on this machine (the first time, it is
+                    installed here too, and given to the panel)
+  -advanced         ask for the port, the path, the name, the password and
+                    the certificate, at a terminal
+
   -uninstall        remove the service and the program; the configuration
                     and the servers stay
   -purge            with -uninstall: remove those and the user as well
@@ -97,8 +109,8 @@ fetch() {
 }
 
 uninstall() {
-	systemctl disable --now "$SERVICE" > /dev/null 2>&1 || true
-	rm -f "$UNIT" "$BIN" "$BIN.new"
+	systemctl disable --now "$SERVICE" "$SERVICE-update.path" > /dev/null 2>&1 || true
+	rm -f "$UNIT" "$BIN" "$BIN.new" "$UPDATER" "$UPDATER_PATH" "$UPDATER_SERVICE" "$DIR/updater" "$DIR/update-request"
 	systemctl daemon-reload
 	systemctl reset-failed "$SERVICE" > /dev/null 2>&1 || true
 	if [ -z "$1" ]; then
@@ -129,7 +141,68 @@ ask() {
 	[ -n "$answer" ] || answer=$2
 }
 
+# updater sets up what lets the page bring the panel up to date: the
+# panel, which runs as its own user, writes "latest" into
+# $DIR/update-request; a path unit sees it and has root run this installer,
+# and how it went is written beside the configuration for the page to read.
+updater() {
+	install -d -m 0755 "${UPDATER%/*}"
+	cat > "$UPDATER.new" << 'EOF'
+#!/bin/sh
+# Brings NovraPanel to its newest release when its page asks, as root:
+# written by its installer, run by novra-panel-update.service.
+set -u
+DIR=/etc/novra-panel
+request=$DIR/update-request
+[ -e "$request" ] || exit 0
+rm -f "$request"
+url=https://github.com/iprodev/NovraPanel/releases/latest/download/install.sh
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+ok=
+if { curl -fsSL "$url" -o "$work/install.sh" || wget -qO "$work/install.sh" "$url"; } > "$work/log" 2>&1; then
+	sh "$work/install.sh" -yes > "$work/log" 2>&1 && ok=-ok
+else
+	echo "the installer could not be fetched from $url" >> "$work/log"
+fi
+now=$(/usr/local/bin/novra-panel version 2> /dev/null | cut -d' ' -f2)
+# shellcheck disable=SC2086 # $ok is an option, or nothing
+/usr/local/bin/novra-panel update-done -config "$DIR/config.json" $ok -version "${now:-}" -log "$work/log" 2> /dev/null || {
+	if [ -n "$ok" ]; then went=true; else went=false; fi
+	printf '{"at": "%s", "ok": %s, "version": "%s"}\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$went" "${now:-}" > "$DIR/update-result.json"
+}
+chown novra-panel:novra-panel "$DIR/update-result.json" 2> /dev/null || true
+EOF
+	chmod 0755 "$UPDATER.new"
+	mv -f "$UPDATER.new" "$UPDATER"
+	cat > "$UPDATER_PATH" << EOF
+[Unit]
+Description=Bring NovraPanel up to date when its page asks
+
+[Path]
+PathExists=$DIR/update-request
+
+[Install]
+WantedBy=multi-user.target
+EOF
+	cat > "$UPDATER_SERVICE" << EOF
+[Unit]
+Description=Bring NovraPanel up to date
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=$UPDATER
+TimeoutStartSec=15min
+EOF
+	: > "$DIR/updater"
+	chown "$RUNAS:$RUNAS" "$DIR/updater"
+}
+
 main() {
+	advanced=
+	noserver=
 	listen=
 	path=
 	admin=
@@ -173,6 +246,14 @@ main() {
 			yes=yes
 			shift
 			;;
+		-advanced)
+			advanced=yes
+			shift
+			;;
+		-no-server)
+			noserver=yes
+			shift
+			;;
 		-purge)
 			purging=yes
 			shift
@@ -186,7 +267,7 @@ main() {
 	done
 	# At a terminal, the first time, with nothing said: asked.
 	password=
-	if [ -z "$removing$yes$listen$path$admin$le$names$binary" ] && [ ! -e "$CONFIG" ] && [ -t 1 ] && [ "$(id -u)" = 0 ] &&
+	if [ -n "$advanced" ] && [ -z "$removing$yes$listen$path$admin$le$names$binary" ] && [ ! -e "$CONFIG" ] && [ -t 1 ] && [ "$(id -u)" = 0 ] &&
 		(: < /dev/tty) 2> /dev/null; then
 		address=$(ip -4 route get 1.1.1.1 2> /dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p' | head -n 1)
 		say "Installing NovraPanel. A few questions; Enter takes what is in brackets."
@@ -315,8 +396,32 @@ main() {
 	elif [ -n "$listen$names$path$admin" ]; then
 		say "The configuration $CONFIG is kept; -listen, -path, -admin and -name are used the first time only (novra-panel set changes them)."
 	fi
+	# Nothing said of the page, the first time: a certificate from Let's
+	# Encrypt for this machine's address, where port 80 is free and the
+	# address is the world's, so that the browser does not warn; the
+	# panel's own where Let's Encrypt cannot check.
+	autole=
+	address=$(ip -4 route get 1.1.1.1 2> /dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p' | head -n 1)
+	if [ -n "$made" ] && [ -z "$advanced$le$listen$path$admin$names$binary$from" ] && [ -n "$address" ] && [ -z "$(listening 80)" ]; then
+		case "$address" in
+		10.* | 192.168.* | 172.1[6-9].* | 172.2[0-9].* | 172.3[01].* | 127.* | 169.254.* | \
+			100.6[4-9].* | 100.[7-9][0-9].* | 100.1[01][0-9].* | 100.12[0-7].*) ;;
+		*) autole=$address ;;
+		esac
+	fi
+	if [ -n "$autole" ]; then
+		say "Asking Let's Encrypt for a certificate for $autole, so that the browser does not warn"
+		say "(it checks this machine on TCP port 80; up to a minute)..."
+		if "$BIN.new" cert get "$autole" -config "$CONFIG" -challenge http > "$work/cert" 2> "$work/cert-errors"; then
+			le=$autole
+		else
+			rm -f "$work/cert"
+			say "Let's Encrypt could not check this machine on port 80 (open it at the provider for"
+			say "a certificate without a warning: novra-panel cert get $autole). The page has its own."
+		fi
+	fi
 	# A certificate from Let's Encrypt for the page, proven on port 80.
-	if [ -n "$le" ]; then
+	if [ -n "$le" ] && [ -z "$autole" ]; then
 		set -- cert get "$le" -config "$CONFIG"
 		if [ -n "$webroot" ]; then
 			[ -d "$webroot" ] || fail "there is no directory $webroot"
@@ -387,8 +492,11 @@ SystemCallArchitectures=native
 [Install]
 WantedBy=multi-user.target
 EOF
+	updater
 	systemctl daemon-reload
 	systemctl enable "$SERVICE" > /dev/null 2>&1 || fail "the service could not be made to start with the machine"
+	systemctl enable --now "$SERVICE-update.path" > /dev/null 2>&1 ||
+		say "The watcher that lets the page bring the panel up to date could not be started."
 	systemctl reset-failed "$SERVICE" > /dev/null 2>&1 || true
 	systemctl restart "$SERVICE" || true
 	sleep 2
@@ -404,6 +512,22 @@ EOF
 		fi
 		systemctl disable --now "$SERVICE" > /dev/null 2>&1 || true
 		fail "novra-panel did not stay up; what it said is above"
+	fi
+
+	# novra-server on this machine too, the first time, given to the panel.
+	server=
+	if [ -n "$made" ] && [ -z "$noserver$add" ]; then
+		if [ -e /etc/novra-server/config.json ]; then
+			server=there
+		else
+			say "Installing novra-server on this machine too..."
+			if fetch "$SERVER_INSTALL" "$work/server-install.sh" &&
+				sh "$work/server-install.sh" -panel-here > "$work/server" 2> "$work/server-errors"; then
+				server=installed
+			else
+				server=failed
+			fi
+		fi
 	fi
 
 	port=$(sed -n 's/^ *"listen": "[^"]*:\([0-9]*\)".*/\1/p' "$CONFIG" | head -n 1)
@@ -436,19 +560,45 @@ EOF
 		say "makes a new one."
 	fi
 	say
-	say "Open TCP port ${port:-7443} to this machine, in its firewall and at the provider."
+	case "$server" in
+	installed)
+		say "novra-server is installed on this machine too, and is in the panel:"
+		grep '^It answers' "$work/server" | sed 's/^/  /' || true
+		say
+		;;
+	failed)
+		say "novra-server could not be installed on this machine (what it said is below);"
+		say "the panel is. Install it later with:"
+		say "  curl -fsSL $SERVER_INSTALL | sudo sh -s -- -panel-here"
+		sed 's/^/  /' "$work/server-errors" | tail -n 5
+		say
+		;;
+	there)
+		say "novra-server is on this machine already. To have the panel manage it:"
+		say "  curl -fsSL $SERVER_INSTALL | sudo sh -s -- -panel-here"
+		say
+		;;
+	esac
+	ports="TCP port ${port:-7443} (the page)"
+	if [ "$server" = installed ]; then
+		more=$(sed -n 's/^1\. Open \(.*\) to this machine.*/\1/p' "$work/server" | head -n 1)
+		[ -z "$more" ] || ports="$ports, $more"
+	fi
+	say "Open $ports to this machine: in its firewall if it has one, and at the provider."
 	if command -v ufw > /dev/null 2>&1 && ufw status 2> /dev/null | grep -q '^Status: active'; then
+		say "This machine's firewall is ufw:"
 		say "  ufw allow ${port:-7443}/tcp"
+		[ "$server" != installed ] || sed -n 's/^     \(ufw allow .*\)/  \1/p' "$work/server"
 	elif systemctl is-active --quiet firewalld 2> /dev/null; then
-		say "  firewall-cmd --permanent --add-port=${port:-7443}/tcp && firewall-cmd --reload"
+		say "This machine's firewall is firewalld:"
+		say "  firewall-cmd --permanent --add-port=${port:-7443}/tcp"
+		[ "$server" != installed ] || sed -n 's/^     \(firewall-cmd --permanent .*\)/  \1/p' "$work/server"
+		say "  firewall-cmd --reload"
 	fi
 	say
+	say "Then, in the page: Customers, Add customer; each has a page of their own with their"
+	say "link. More servers: Servers, Add server, which gives one line to run on each."
 	say "The menu (port, path, password, certificate):  novra-panel"
-	say
-	say "To add a Novra server: on it, run"
-	say "  sudo novra-server panel -listen 8090"
-	say "  sudo systemctl restart novra-server"
-	say "and paste the line it prints in the page (Add a server)."
 }
 
 main "$@"

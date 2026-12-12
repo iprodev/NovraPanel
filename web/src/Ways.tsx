@@ -18,7 +18,7 @@ const kinds: { type: string; label: string; about: Key }[] = [
   { type: "cdn", label: "CDN", about: "wayCdn" },
   { type: "dns", label: "DNS", about: "wayDns" },
 ];
-const label = (type: string) => kinds.find((k) => k.type === type)?.label ?? type;
+export const label = (type: string) => kinds.find((k) => k.type === type)?.label ?? type;
 
 export function WaysSection(props: { serverId: string; address?: string; onChanged: () => void }) {
   const { t } = useLang();

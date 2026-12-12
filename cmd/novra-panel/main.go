@@ -117,6 +117,8 @@ func dispatch(ctx context.Context, args []string, stdout, stderr io.Writer) erro
 		return passwordCmd(args, stdout)
 	case "add":
 		return addCmd(ctx, args, stdout)
+	case "update-done":
+		return updateDoneCmd(args)
 	case "servers":
 		return serversCmd(args, stdout)
 	case "info":
@@ -335,8 +337,25 @@ func addCmd(ctx context.Context, args []string, stdout io.Writer) error {
 	if sv, err = store.Add(sv); err != nil {
 		return err
 	}
+	panel.Manage(ctx, sv, "this machine")
 	fmt.Fprintf(stdout, "added %s (%s)\n", sv.Name, sv.Host)
 	return nil
+}
+
+// updateDoneCmd writes how an update went, for the page: the watcher the
+// installer sets up runs it, as root, when it is done.
+func updateDoneCmd(args []string) error {
+	fs := flags("update-done")
+	config := fs.String("config", panel.DefaultFile, "")
+	ok := fs.Bool("ok", false, "")
+	ver := fs.String("version", "", "")
+	logFile := fs.String("log", "", "")
+	if rest, err := parse(fs, args); err != nil {
+		return err
+	} else if len(rest) > 0 {
+		return bad("update-done takes no arguments")
+	}
+	return panel.WriteUpdateResult(filepath.Dir(*config), *ok, *ver, *logFile)
 }
 
 func serversCmd(args []string, stdout io.Writer) error {

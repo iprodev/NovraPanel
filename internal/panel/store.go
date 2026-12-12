@@ -232,3 +232,14 @@ func cleanName(name string) (string, error) {
 	}
 	return name, nil
 }
+
+// Replace puts list in the place of every server, as a backup has them.
+func (s *Store) Replace(list []Server) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if list == nil {
+		list = []Server{}
+	}
+	s.list = slices.Clone(list)
+	return s.saveLocked()
+}

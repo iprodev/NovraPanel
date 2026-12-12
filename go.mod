@@ -7,9 +7,17 @@ require golang.org/x/crypto v0.61.0
 require rsc.io/qr v0.2.0
 
 require (
+	github.com/google/btree v1.1.2 // indirect
+	github.com/quic-go/qpack v0.6.0 // indirect
+	golang.zx2c4.com/wintun v0.0.0-20230126152724-0fa3db229ce2 // indirect
+	golang.zx2c4.com/wireguard v0.0.0-20261024220952-b3bc704ef0ee // indirect
+	gvisor.dev/gvisor v0.0.0-20250503011706-39ed1f5ac29c // indirect
+)
+
+require (
 	github.com/andybalholm/brotli v1.0.6 // indirect
 	github.com/flynn/noise v1.1.0 // indirect
-	github.com/iprodev/novracore v0.38.0
+	github.com/iprodev/novracore v0.39.0
 	github.com/klauspost/compress v1.17.4 // indirect
 	github.com/klauspost/cpuid/v2 v2.4.2 // indirect
 	github.com/klauspost/reedsolomon v1.14.2 // indirect

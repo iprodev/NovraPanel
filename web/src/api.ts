@@ -324,4 +324,77 @@ export const api = {
 
   routing: (id: string) => call<Routing>("GET", `api/servers/${enc(id)}/routing`),
   setRouting: (id: string, r: Routing) => call<Routing>("PUT", `api/servers/${enc(id)}/routing`, r),
+
+  newJoin: () => call<JoinView>("POST", "api/join"),
+  join: (token: string) => call<JoinView>("GET", `api/join/${enc(token)}`),
+  checkWays: (id: string) => call<CheckView>("POST", `api/servers/${enc(id)}/check`),
+  adopt: (id: string) => call<AdoptView>("POST", `api/servers/${enc(id)}/adopt`),
+  updates: () => call<UpdatesView>("GET", "api/updates"),
+  askUpdate: (target: string) => call<UpdatesView>("POST", "api/updates", { target }),
+  restore: (backup: unknown) => call<{ servers: number; customers: number }>("POST", "api/restore", backup),
 };
+
+// The panel's own user on each server, for trying its ways: no customer.
+export const checkUser = "panel-check";
+
+export interface JoinView {
+  token: string;
+  path: string;
+  pin?: string;
+  expires: string;
+  server?: string;
+  name?: string;
+  error?: string;
+}
+
+export interface WayCheck {
+  index: number;
+  kind: string;
+  form?: string;
+  stages: string;
+  server?: string;
+  ok: boolean;
+  ms?: number;
+  out: boolean;
+  reason?: string;
+  error?: string;
+  port?: string;
+  proto?: string;
+  problem?: string;
+  detail?: string;
+}
+
+export interface CheckView {
+  ways: WayCheck[];
+  local?: boolean;
+  at: string;
+}
+
+export interface AdoptView {
+  adopted: string[];
+  skipped?: Record<string, string>;
+}
+
+export interface UpdateResult {
+  at: string;
+  ok: boolean;
+  version?: string;
+  log?: string;
+}
+
+export interface UpdateOf {
+  id?: string;
+  name?: string;
+  version?: string;
+  latest?: string;
+  newer: boolean;
+  can: boolean;
+  asked?: string;
+  last?: UpdateResult;
+  error?: string;
+}
+
+export interface UpdatesView {
+  panel: UpdateOf;
+  servers: UpdateOf[];
+}
