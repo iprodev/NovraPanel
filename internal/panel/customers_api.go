@@ -272,7 +272,7 @@ type customerView struct {
 	Page string `json:"page"`
 	// Pin, where the page's certificate is its own, is its SHA-256, for
 	// the page's address to carry (#pin=) so that the app trusts it.
-	Pin string `json:"pin,omitempty"`
+	Pin  string `json:"pin,omitempty"`
 	Link string `json:"link,omitempty"`
 }
 
