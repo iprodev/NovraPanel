@@ -75,6 +75,16 @@ func (p *Panel) restore(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
+	if len(b.Customers.Plans) > maxPlans {
+		fail(w, http.StatusBadRequest, "the backup's plans are not whole")
+		return
+	}
+	for _, pl := range b.Customers.Plans {
+		if pl.check() != nil {
+			fail(w, http.StatusBadRequest, "the backup's plans are not whole")
+			return
+		}
+	}
 	if err := p.store.Replace(b.Servers); err != nil {
 		fail(w, http.StatusInternalServerError, "the servers could not be written")
 		return

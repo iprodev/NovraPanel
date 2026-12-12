@@ -1,137 +1,130 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The servers: whether each answers, and its figures.
+// The servers: whether each answers, how many customers each has and how
+// many are on it now; the one line that adds another.
 
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { api, type JoinView, type ServerView } from "./api";
+import { api, type Customer, type JoinView, type ServerView, type UpdatesView } from "./api";
 import { go, href } from "./App";
 import * as fmt from "./format";
-import { ErrorLine, Field, LinkBox, Sheet, useErrorText, useLang } from "./ui";
+import { Chevron, ErrorLine, Field, Head, Icon, LinkBox, Sheet, useErrorText, useLang, useWide } from "./ui";
 
 export function Servers() {
   const { lang, t } = useLang();
   const errorText = useErrorText();
+  const wide = useWide("(min-width: 700px)");
   const [list, setList] = useState<ServerView[] | null>(null);
+  const [customers, setCustomers] = useState<Customer[]>([]);
+  const [updates, setUpdates] = useState<UpdatesView | null>(null);
   const [error, setError] = useState("");
   const [adding, setAdding] = useState(false);
-  const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
-    setBusy(true);
     try {
       setList(await api.servers());
       setError("");
     } catch (e) {
       setError(errorText(e));
-    } finally {
-      setBusy(false);
     }
+    api.customers().then(setCustomers, () => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
     load();
+    api.updates().then(setUpdates, () => {});
     const every = setInterval(() => document.visibilityState === "visible" && load(), 30000);
     return () => clearInterval(every);
   }, [load]);
 
-  const totals = (list ?? []).reduce(
-    (a, s) => (s.status ? { users: a.users + s.status.users, sessions: a.sessions + s.status.sessions, down: a.down + s.status.down, up: a.up + s.status.up } : a),
-    { users: 0, sessions: 0, down: 0, up: 0 },
-  );
-
+  const up = (list ?? []).filter((s) => s.status).length;
+  const newer = (updates?.servers ?? []).filter((u) => u.newer && u.can && !u.asked);
+  // A customer's devices say the name of the server they are on.
+  const onlineOn = (s: ServerView) => customers.reduce((n, c) => n + (c.online ?? []).filter((o) => o.server === s.name).length, 0);
   return (
     <section className="screen">
-      <div className="screen-head">
-        <h1>{t("servers")}</h1>
-        <div className="row">
-          <button onClick={load} disabled={busy} aria-label={t("refresh")} className="icon ghost">
-            <svg viewBox="0 0 24 24" aria-hidden="true" className={busy ? "spin" : undefined}>
-              <path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v4h-4" />
-            </svg>
-          </button>
+      <Head title={t("servers")}>
+        <button className="primary" onClick={() => setAdding(true)}>
+          <Icon name="plus" />
+          {wide ? t("addServer") : t("add")}
+        </button>
+      </Head>
+      <ErrorLine text={error} />
+      {list === null && !error && <p className="quiet">{t("loading")}</p>}
+      {list && list.length === 0 && (
+        <div className="empty">
+          <h2>{t("noServers")}</h2>
+          <p>{t("noServersHelp")}</p>
           <button className="primary" onClick={() => setAdding(true)}>
             {t("addServer")}
           </button>
         </div>
-      </div>
-      <ErrorLine text={error} />
-      {list === null && !error && <p className="quiet">{t("loading")}</p>}
-      {list && list.length === 0 && <Empty onAdd={() => setAdding(true)} />}
-      {list && list.length > 1 && (
-        <dl className="figures compact">
-          <Figure label={t("users")} value={fmt.number(lang, totals.users)} />
-          <Figure label={t("connected")} value={fmt.number(lang, totals.sessions)} />
-          <Figure label={t("down")} value={fmt.bytes(lang, totals.down)} />
-          <Figure label={t("up")} value={fmt.bytes(lang, totals.up)} />
-        </dl>
       )}
       {list && list.length > 0 && (
-        <ul className="servers">
-          {list.map((s) => (
-            <li key={s.id}>
-              <a href={href({ screen: "server", id: s.id })} className="server-row" data-ok={s.status ? "yes" : "no"}>
-                <div className="server-name">
-                  <strong>{s.name}</strong>
-                  <span className="host" dir="ltr">
-                    {s.host}
-                  </span>
-                </div>
-                <div className="server-life">
-                  <span className="dot" aria-hidden="true" />
-                  {s.status ? t("answers") : t("noAnswer")}
-                </div>
-                {s.status ? (
-                  <div className="server-figures">
-                    <span>
-                      <b>{fmt.number(lang, s.status.users)}</b> {t("users")}
+        <>
+          <p className="help" style={{ marginBlockStart: 0 }}>
+            {up === list.length
+              ? t("serversAllUp", { n: fmt.number(lang, list.length) })
+              : t("serversSomeDown", { n: fmt.number(lang, list.length), up: fmt.number(lang, up), down: fmt.number(lang, list.length - up) })}
+          </p>
+          <ul className="group">
+            {list.map((s) => {
+              const count = customers.filter((c) => c.servers.includes(s.id)).length;
+              const on = onlineOn(s);
+              return (
+                <li key={s.id}>
+                  <a className="item" href={href({ screen: "server", id: s.id, tab: "status" })} style={{ minBlockSize: 72 }}>
+                    <span className={s.status ? "dot" : "dot bad"} aria-hidden="true" />
+                    <span className="what">
+                      <span className="title strong">
+                        <bdi>{s.name}</bdi>
+                      </span>
+                      <span className="sub ltr">
+                        <bdi>{s.status?.address || s.host.replace(/:\d+$/, "")}</bdi>
+                      </span>
                     </span>
-                    <span>
-                      <b>{fmt.number(lang, s.status.sessions)}</b> {t("connected")}
-                    </span>
-                    <span>
-                      <b>{fmt.bytes(lang, s.status.down + s.status.up)}</b>
-                    </span>
-                  </div>
-                ) : (
-                  <p className="server-error">{s.error}</p>
-                )}
-              </a>
-            </li>
-          ))}
-        </ul>
+                    {s.status ? (
+                      <span className="end-col">
+                        <span>{t("customersN", { n: fmt.number(lang, count) })}</span>
+                        {on > 0 && <span className="live-ink" style={{ fontWeight: 700 }}>{t("onlineN", { n: fmt.number(lang, on) })}</span>}
+                      </span>
+                    ) : (
+                      <span className="end-col">
+                        <span className="bad-ink" style={{ fontWeight: 700 }}>
+                          {t("noAnswer")}
+                        </span>
+                      </span>
+                    )}
+                    <Chevron />
+                  </a>
+                </li>
+              );
+            })}
+          </ul>
+          {newer.length > 0 && (
+            <a className="note" href={href({ screen: "settings" })} style={{ flexDirection: "row", alignItems: "center" }}>
+              <Icon name="up" />
+              <span style={{ flex: 1, display: "flex", flexDirection: "column" }}>
+                <strong>{t("updatesReady", { n: fmt.number(lang, newer.length) })}</strong>
+                <span className="small ltr">
+                  novra-server {newer[0].latest}
+                </span>
+              </span>
+              <Chevron />
+            </a>
+          )}
+          <p className="help">{t("serversHelp2")}</p>
+        </>
       )}
       {adding && (
         <AddServer
           onClose={() => setAdding(false)}
           onAdded={(s) => {
             setAdding(false);
-            go({ screen: "server", id: s.id });
+            go({ screen: "server", id: s.id, tab: "status" });
           }}
         />
       )}
     </section>
-  );
-}
-
-export function Figure({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="figure">
-      <dt>{label}</dt>
-      <dd>{value}</dd>
-    </div>
-  );
-}
-
-function Empty({ onAdd }: { onAdd: () => void }) {
-  const { t } = useLang();
-  return (
-    <div className="empty">
-      <h2>{t("noServers")}</h2>
-      <p>{t("noServersHelp")}</p>
-      <button className="primary" onClick={onAdd}>
-        {t("addServer")}
-      </button>
-    </div>
   );
 }
 
@@ -140,11 +133,11 @@ function AddServer(props: { onClose: () => void; onAdded: (s: ServerView) => voi
   const [byLine, setByLine] = useState(false);
   return (
     <Sheet title={t("addServer")} onClose={props.onClose} wide>
-      <div className="tabs" role="tablist">
-        <button role="tab" aria-selected={!byLine} className={!byLine ? "on" : undefined} onClick={() => setByLine(false)}>
+      <div className="segments" role="tablist">
+        <button role="tab" aria-selected={!byLine} onClick={() => setByLine(false)}>
           {t("joinTab")}
         </button>
-        <button role="tab" aria-selected={byLine} className={byLine ? "on" : undefined} onClick={() => setByLine(true)}>
+        <button role="tab" aria-selected={byLine} onClick={() => setByLine(true)}>
           {t("lineTab")}
         </button>
       </div>
@@ -215,7 +208,7 @@ function Join(props: { onClose: () => void; onAdded: (s: ServerView) => void }) 
         <button type="button" onClick={make}>
           {t("joinAgain")}
         </button>
-        <button type="button" onClick={props.onClose}>
+        <button type="button" className="ghost" onClick={props.onClose}>
           {t("close")}
         </button>
       </div>
@@ -261,7 +254,7 @@ function AddByLine(props: { onClose: () => void; onAdded: (s: ServerView) => voi
         <button className="primary" type="submit" disabled={busy || !line.trim()}>
           {busy ? t("adding") : t("add")}
         </button>
-        <button type="button" onClick={props.onClose}>
+        <button type="button" className="ghost" onClick={props.onClose}>
           {t("cancel")}
         </button>
       </div>

@@ -74,6 +74,9 @@ type customersFile struct {
 	// customers are not given.
 	SubPath   string     `json:"sub_path"`
 	Customers []Customer `json:"customers"`
+	// Plans are what new customers start with; none (nil), the default
+	// ones.
+	Plans []Plan `json:"plans,omitempty"`
 }
 
 // OpenCustomers opens the file of customers at path; a file that is not

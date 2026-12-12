@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// A server's ways in: each with where it listens and how it fares; new
-// ones, a port changed, one turned off or on, one taken away. The server
-// takes each change at once, with no restart.
+// A server's ways in, one line each: on or off, and how a try from the
+// panel went, with what to do when it failed. A tap gives the rest: its
+// port, its settings, taking it away. The server takes each change at
+// once, with no restart.
 
 import { useCallback, useEffect, useId, useState, type FormEvent } from "react";
-import { ApiError, api, type NewWay, type Way, type WayChange } from "./api";
-import { Confirm, ErrorLine, Field, Sheet, useErrorText, useLang } from "./ui";
+import { ApiError, api, type CheckView, type NewWay, type Way, type WayChange, type WayCheck } from "./api";
+import * as fmt from "./format";
+import { why } from "./Checks";
+import { Chevron, Confirm, ErrorLine, Field, Icon, Sheet, Switch, useErrorText, useLang } from "./ui";
 import type { Key } from "./i18n";
 
 // The kinds of way, in the order they are offered, each with what it is.
@@ -18,21 +21,27 @@ const kinds: { type: string; label: string; about: Key }[] = [
   { type: "cdn", label: "CDN", about: "wayCdn" },
   { type: "dns", label: "DNS", about: "wayDns" },
 ];
-export const label = (type: string) => kinds.find((k) => k.type === type)?.label ?? type;
+export const label = (type: string) => kinds.find((k) => k.type === type)?.label ?? type.toUpperCase();
 
-export function WaysSection(props: { serverId: string; address?: string; onChanged: () => void }) {
-  const { t } = useLang();
+// checkOf is what the last try found of a way: the try of its kind on
+// its port.
+function checkOf(w: Way, checks: CheckView | null): WayCheck | undefined {
+  if (!checks) return undefined;
+  const same = checks.ways.filter((c) => c.kind === w.type);
+  return same.find((c) => c.port === String(w.port)) ?? (same.length === 1 ? same[0] : undefined);
+}
+
+export function WaysTab(props: { serverId: string; address?: string; checks: CheckView | null; onChecks: (c: CheckView) => void; onChanged: () => void }) {
+  const { lang, t } = useLang();
   const errorText = useErrorText();
   const [ways, setWays] = useState<Way[] | null>(null);
   const [error, setError] = useState("");
-  const [adding, setAdding] = useState(false);
-  const [moving, setMoving] = useState<Way | null>(null);
-  const [removing, setRemoving] = useState<Way | null>(null);
-  const [addressing, setAddressing] = useState(false);
-  const [editing, setEditing] = useState<Way | null>(null);
+  const [open, setOpen] = useState<Way | null>(null);
+  const [sheet, setSheet] = useState<"" | "add" | "address" | "port" | "edit" | "remove">("");
   const [old, setOld] = useState(false);
   const [changed, setChanged] = useState(false);
   const [busy, setBusy] = useState(0);
+  const [checking, setChecking] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -56,6 +65,8 @@ export function WaysSection(props: { serverId: string; address?: string; onChang
   // figures too, and the note that the links changed.
   const done = () => {
     setChanged(true);
+    setSheet("");
+    setOpen(null);
     load();
     props.onChanged();
   };
@@ -73,173 +84,238 @@ export function WaysSection(props: { serverId: string; address?: string; onChang
     }
   };
 
-  if (old) {
-    return (
-      <section className="ways" aria-labelledby="ways-title">
-        <h2 id="ways-title">{t("ways")}</h2>
-        <p className="note">{t("olderServer", { v: "v0.25.0" })}</p>
-      </section>
-    );
-  }
+  const check = async () => {
+    setChecking(true);
+    setError("");
+    try {
+      props.onChecks(await api.checkWays(props.serverId));
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setChecking(false);
+    }
+  };
 
+  if (old) return <p className="note">{t("olderServer", { v: "v0.25.0" })}</p>;
+
+  const at = props.checks ? new Date(props.checks.at) : null;
   return (
-    <section className="ways" aria-labelledby="ways-title">
-      <div className="users-head">
-        <h2 id="ways-title">{t("ways")}</h2>
-        <button className={ways && ways.length === 0 ? "primary" : undefined} onClick={() => setAdding(true)} disabled={!ways}>
-          {t("addWay")}
-        </button>
+    <>
+      <ul className="group">
+        <li>
+          <button className="item" onClick={() => setSheet("address")}>
+            <span className="what">
+              <span className="title">{t("addressRow")}</span>
+              <span className="sub ltr">
+                {props.address || t("noAddressShort")}
+              </span>
+            </span>
+            <Chevron />
+          </button>
+        </li>
+      </ul>
+
+      <div className="section-head">
+        <h2>{t("ways")}</h2>
+        {at && <span className="small quiet">{t("checkedAt", { time: fmt.time(lang, at) })}</span>}
       </div>
-      <p className="quiet small">
-        {props.address ? (
-          <>
-            {t("reachedAt")} <span dir="ltr">{props.address}</span>{" "}
-          </>
-        ) : (
-          <>{t("noAddress")} </>
-        )}
-        <button className="link-button" onClick={() => setAddressing(true)}>
-          {t("change")}
-        </button>
-      </p>
       <ErrorLine text={error} />
       {changed && (
-        <p className="note" role="status">
+        <p className="note small" role="status">
           {t("waysChanged")}
         </p>
       )}
-      {ways && ways.length === 0 && <p className="empty-ways">{t("noWays")}</p>}
+      {props.checks?.local && <p className="note small">{t("checkLocal")}</p>}
+      {ways && ways.length === 0 && (
+        <div className="empty">
+          <p>{t("noWays")}</p>
+        </div>
+      )}
       {ways && ways.length > 0 && (
-        <ul className="plain-list way-list">
+        <ul className="group">
           {ways.map((w) => (
-            <li key={`${w.n}-${w.type}-${w.listen}`} className="item way" data-state={w.disabled ? "off" : w.state}>
-              <div className="way-what">
-                <div className="way-top">
+            <li key={`${w.n}-${w.type}-${w.listen}`} className="item way-row" data-off={w.disabled || undefined}>
+              <button
+                className="what"
+                onClick={() => {
+                  setOpen(w);
+                  setSheet("");
+                }}
+              >
+                <span className="kind">
                   <strong>{label(w.type)}</strong>
-                  <WayState way={w} />
-                </div>
-                <p className="small">
-                  <bdi dir="ltr">
-                    {w.reach || w.zone || w.host}
-                    {w.target && <span className="quiet"> · {w.target}</span>}
-                  </bdi>
-                </p>
-                <p className="quiet small">
-                  <bdi dir="ltr">{w.sockets.map((s) => s.replace(/^(tcp|udp) /, (_, n: string) => n.toUpperCase() + " ")).join(", ")}</bdi>
-                </p>
-                {behindCDN(w) && <CDNSteps way={w} />}
-                {w.state === "failed" && !w.disabled && w.error && (
-                  <p className="way-error small">
-                    <bdi dir="ltr">{w.error}</bdi>
-                  </p>
-                )}
-              </div>
-              <div className="row tight way-actions">
-                <button className="ghost" onClick={() => setEditing(w)} disabled={busy === w.n}>
-                  {t("edit")}
-                </button>
-                {w.type !== "dns" && (
-                  <button className="ghost" onClick={() => setMoving(w)} disabled={busy === w.n}>
-                    {t("port")}
-                  </button>
-                )}
-                <button className="ghost" onClick={() => toggle(w)} disabled={busy === w.n}>
-                  {w.disabled ? t("turnOn") : t("turnOff")}
-                </button>
-                <button className="ghost" onClick={() => setRemoving(w)} disabled={busy === w.n}>
-                  {t("remove")}
-                </button>
-              </div>
+                  <span className="small quiet">{w.type === "dns" ? <bdi dir="ltr">{w.zone}</bdi> : wayPort(w, t, lang)}</span>
+                </span>
+                <WayLine way={w} check={checkOf(w, props.checks)} checking={checking} />
+              </button>
+              <Switch checked={!w.disabled} onChange={() => toggle(w)} label={t("wayOn", { way: label(w.type) })} disabled={busy === w.n} />
             </li>
           ))}
         </ul>
       )}
+      {checking && (
+        <p className="waiting small" role="status">
+          <span className="dot" aria-hidden="true" />
+          {t("checkingLong")}
+        </p>
+      )}
+      {ways && ways.length > 0 && (
+        <button onClick={check} disabled={checking}>
+          <Icon name="refresh" className={checking ? "spin" : undefined} />
+          {props.checks ? t("checkAgain") : t("checkWays")}
+        </button>
+      )}
+      <button className="dashed" onClick={() => setSheet("add")} disabled={!ways}>
+        <Icon name="plus" />
+        {t("addWay")}
+      </button>
+      <p className="help">{t("waysHelp")}</p>
 
-      {adding && (
-        <AddWay
-          serverId={props.serverId}
-          onClose={() => setAdding(false)}
-          onAdded={() => {
-            setAdding(false);
-            done();
-          }}
+      {open && !sheet && (
+        <WaySheet
+          way={open}
+          check={checkOf(open, props.checks)}
+          onClose={() => setOpen(null)}
+          onPort={() => setSheet("port")}
+          onEdit={() => setSheet("edit")}
+          onRemove={() => setSheet("remove")}
         />
       )}
-      {moving && (
-        <MoveWay
-          serverId={props.serverId}
-          way={moving}
-          onClose={() => setMoving(null)}
-          onMoved={() => {
-            setMoving(null);
-            done();
-          }}
-        />
-      )}
-      {editing && (
-        <EditWay
-          serverId={props.serverId}
-          way={editing}
-          onClose={() => setEditing(null)}
-          onChanged={() => {
-            setEditing(null);
-            done();
-          }}
-        />
-      )}
-      {removing && (
-        <Sheet title={`${label(removing.type)} · ${removing.port || removing.zone}`} onClose={() => setRemoving(null)}>
+      {sheet === "add" && <AddWay serverId={props.serverId} onClose={() => setSheet("")} onAdded={done} />}
+      {sheet === "port" && open && <MoveWay serverId={props.serverId} way={open} onClose={() => setSheet("")} onMoved={done} />}
+      {sheet === "edit" && open && <EditWay serverId={props.serverId} way={open} onClose={() => setSheet("")} onChanged={done} />}
+      {sheet === "remove" && open && (
+        <Sheet title={`${label(open.type)}${t("comma")}${wayPort(open, t, lang)}`} onClose={() => setSheet("")}>
           <Confirm
             danger
-            text={t("removeWayConfirm", { way: label(removing.type) })}
-            onNo={() => setRemoving(null)}
+            yes={t("remove")}
+            text={t("removeWayConfirm", { way: label(open.type) })}
+            onNo={() => setSheet("")}
             onYes={async () => {
-              try {
-                await api.removeWay(props.serverId, removing.n);
-                setRemoving(null);
-                done();
-              } catch (e) {
-                setRemoving(null);
-                setError(errorText(e));
-              }
+              await api.removeWay(props.serverId, open.n);
+              done();
             }}
           />
         </Sheet>
       )}
-      {addressing && (
+      {sheet === "address" && (
         <SetAddress
           serverId={props.serverId}
           address={props.address ?? ""}
-          onClose={() => setAddressing(false)}
+          onClose={() => setSheet("")}
           onSet={(moved) => {
-            setAddressing(false);
+            setSheet("");
             if (moved) done();
             else props.onChanged();
           }}
         />
       )}
-    </section>
+    </>
   );
 }
 
-function WayState({ way }: { way: Way }) {
-  const { t } = useLang();
-  if (way.disabled) {
+function wayPort(w: Way, t: ReturnType<typeof useLang>["t"], lang: "fa" | "en"): string {
+  const udp = w.type === "quic";
+  const p = t("portN", { n: fmt.plain(lang, w.port) });
+  return udp ? `${p} (UDP)` : p;
+}
+
+// WayLine is how a way stands, in a line: off, failed to start, what the
+// last try found, or serving.
+function WayLine({ way, check, checking }: { way: Way; check?: WayCheck; checking: boolean }) {
+  const { lang, t } = useLang();
+  if (way.disabled) return <span className="way-line quiet">{t("wayOffLine")}</span>;
+  if (way.state === "failed")
     return (
-      <span className="state" data-state="disabled">
-        {t("disabled")}
+      <span className="way-line bad-ink">
+        <Icon name="close" />
+        <span>
+          {t("wayFailedLine")} <bdi dir="ltr">{way.error}</bdi>
+        </span>
+      </span>
+    );
+  if (check && !checking) {
+    const ok = check.ok && check.out;
+    return ok ? (
+      <span className="way-line live-ink">
+        <Icon name="check" />
+        {t("checkWorks", { ms: fmt.number(lang, check.ms ?? 0) })}
+      </span>
+    ) : (
+      <span className="way-line bad-ink">
+        <Icon name="close" />
+        <span>{why(t, check)}</span>
       </span>
     );
   }
-  if (way.state === "failed") {
-    return (
-      <span className="state" data-state="expired">
-        {t("wayFailed")}
-      </span>
-    );
-  }
-  if (way.state === "serving") return <span className="state">{t("serving")}</span>;
-  return null;
+  return <span className="way-line quiet">{t("serving")}</span>;
+}
+
+function WaySheet(props: { way: Way; check?: WayCheck; onClose: () => void; onPort: () => void; onEdit: () => void; onRemove: () => void }) {
+  const { lang, t } = useLang();
+  const w = props.way;
+  return (
+    <Sheet title={w.type === "dns" ? label(w.type) : `${label(w.type)}${t("comma")}${wayPort(w, t, lang)}`} onClose={props.onClose}>
+      <WayLine way={w} check={props.check} checking={false} />
+      <ul className="group">
+        {(w.reach || w.zone || w.host) && (
+          <li className="item">
+            <span className="what">
+              <span className="title">{t("wayReach")}</span>
+            </span>
+            <span className="value" dir="ltr">
+              {w.reach || w.zone || w.host}
+            </span>
+          </li>
+        )}
+        {w.target && (
+          <li className="item">
+            <span className="what">
+              <span className="title">{t("realSite")}</span>
+            </span>
+            <span className="value" dir="ltr">
+              {w.target}
+            </span>
+          </li>
+        )}
+        <li className="item">
+          <span className="what">
+            <span className="title">{t("wayListens")}</span>
+          </span>
+          <span className="value" dir="ltr">
+            {w.sockets.map((s) => s.replace(/^(tcp|udp) /, (_, n: string) => n.toUpperCase() + " ")).join(", ") || "—"}
+          </span>
+        </li>
+      </ul>
+      {behindCDN(w) && <CDNSteps way={w} />}
+      <ul className="group">
+        {w.type !== "dns" && (
+          <li>
+            <button className="item" onClick={props.onPort}>
+              <span className="what">
+                <span className="title">{t("changePort")}</span>
+              </span>
+              <span className="value">{fmt.plain(lang, w.port)}</span>
+              <Chevron />
+            </button>
+          </li>
+        )}
+        <li>
+          <button className="item" onClick={props.onEdit}>
+            <span className="what">
+              <span className="title">{t("waySettings")}</span>
+            </span>
+            <Chevron />
+          </button>
+        </li>
+        <li>
+          <button className="item danger-row" onClick={props.onRemove}>
+            {t("removeWay")}
+          </button>
+        </li>
+      </ul>
+    </Sheet>
+  );
 }
 
 function AddWay(props: { serverId: string; onClose: () => void; onAdded: (w: Way) => void }) {
@@ -323,7 +399,7 @@ function AddWay(props: { serverId: string; onClose: () => void; onAdded: (w: Way
           <button className="primary" type="submit" disabled={busy || !ready}>
             {busy ? t("adding") : t("add")}
           </button>
-          <button type="button" onClick={props.onClose}>
+          <button type="button" className="ghost" onClick={props.onClose}>
             {t("cancel")}
           </button>
         </div>
@@ -363,7 +439,7 @@ function MoveWay(props: { serverId: string; way: Way; onClose: () => void; onMov
           <button className="primary" type="submit" disabled={busy || !port.trim() || port === String(props.way.port)}>
             {t("save")}
           </button>
-          <button type="button" onClick={props.onClose}>
+          <button type="button" className="ghost" onClick={props.onClose}>
             {t("cancel")}
           </button>
         </div>
@@ -404,7 +480,7 @@ function SetAddress(props: { serverId: string; address: string; onClose: () => v
           <button className="primary" type="submit" disabled={busy || !address.trim() || (address.trim() === props.address && !ways)}>
             {t("save")}
           </button>
-          <button type="button" onClick={props.onClose}>
+          <button type="button" className="ghost" onClick={props.onClose}>
             {t("cancel")}
           </button>
         </div>
@@ -553,7 +629,7 @@ function EditWay(props: { serverId: string; way: Way; onClose: () => void; onCha
           <button className="primary" type="submit" disabled={busy || (formsOf.includes(w.type) && forms.length === 0)}>
             {t("save")}
           </button>
-          <button type="button" onClick={props.onClose}>
+          <button type="button" className="ghost" onClick={props.onClose}>
             {t("cancel")}
           </button>
         </div>
@@ -574,7 +650,7 @@ function CDNSteps(props: { way: Way }) {
   const tls = !!w.certificate;
   const usual = tls ? 443 : 80;
   return (
-    <details className="cdn-steps small">
+    <details className="note cdn-steps small">
       <summary>{t("cdnStepsTitle")}</summary>
       <ol>
         <li>{t("cdnStepDNS", { host: w.host ?? "" })}</li>

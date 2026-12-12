@@ -42,6 +42,26 @@ Afterwards `novra-panel`, alone at a terminal, opens a menu: the address and
 the name, a new port, path, name or password, a certificate from Let's
 Encrypt, the servers, a restart, the log, an update, uninstalling.
 
+## The page
+
+Three places, as in the Novra app: *Customers*, *Servers* and *Settings*, at
+the foot of a phone's screen and down the side of a computer's; light by day,
+the night's blue by night, as the device is set or as chosen.
+
+*Customers* comes first, with who needs something done at its top: ended,
+ending soon (three days or a tenth of the quota left), then the rest, and
+those turned off; it can be searched and narrowed to those. A customer's page
+starts with their link and its QR code, then their quota, days left and
+devices at once, each changed with + and − one gigabyte, day or device at a
+time (held down, faster), or typed; what changed is said at the foot and kept
+at once with *Save*. A new customer starts from a plan (*Settings*, *Plans*:
+1 month and 50 GB, and so on), changed the same way. On a computer the
+customers are a table, with the one opened beside it.
+
+A server's page has three parts: its *Status* (the machine live, its
+customers, the devices on it, its version and its update, and its users who
+are no customer yet), its *Ways*, and its *Routing*.
+
 ## Adding a server
 
 In the page, *Add a server* gives one line. Run it, as root, on a fresh
@@ -79,22 +99,23 @@ curl -fsSL https://github.com/iprodev/NovraServer/releases/latest/download/insta
   sudo sh -s -- -bare -panel 8090
 ```
 
-A server's *Ways in* (NovraServer v0.25.0 or newer) lists each way with where
-clients reach it, what it listens on, and whether it serves; one that cannot
-listen says why. *Add a way* puts a new one (TLS, reality, XHTTP, QUIC, SSH, a
+A server's *Ways* (NovraServer v0.25.0 or newer) are one line each, turned on
+and off there, saying whether it serves (one that cannot listen says why) and
+how the last try went; a tap gives where clients reach it, what it listens
+on, its port, its settings, and taking it away. *Add a way* puts a new one (TLS, reality, XHTTP, QUIC, SSH, a
 CDN's, DNS) on a free port, or on the one you give; a way's port is changed,
 or it is turned off and on, or taken away, and the server takes it at once,
 with no restart. Each change is in the users' links: give them theirs again
 from their pages. Open each way's port on the server.
 
-With NovraServer v0.26.0 or newer, *Edit* changes any of a way's settings
+With NovraServer v0.26.0 or newer, a way's settings change any of them
 (where clients reach it, its names, path, mode, target, decoy, fingerprint,
-and the rest) and *Where clients reach this server* sets one address, a domain
-or an IPv6 address, for the links and, if you tick it, for every way. A
-server's page shows its machine live, as it is now: CPU, memory, swap, disk,
-load, the network in and out, connections, and how long it has been up. Each
-user's row says how many of their devices are connected and over which ways,
-and a user can be given a number of devices: one more is refused.
+and the rest) and *Address for customers* sets one address, a domain or an
+IPv6 address, for the links and, if you tick it, for every way. A server's
+*Status* shows its machine live, as it is now: CPU, memory, disk, the network
+in and out, and how long it has been up; and every device on it, whose, over
+which ways and from where. A customer can be given a number of devices at
+once: one more is refused.
 
 *Customers* are the people you sell to, each on one server or several. A
 customer has one link that holds every way of every server they are on, one
@@ -114,17 +135,18 @@ or HTTP, each with one address or several used in turn; its rules, which
 send sites (a domain and the names under it, or a list such as
 `geosite:netflix`), addresses (or `geoip:ir`), ports or a network to a proxy,
 directly, or nowhere, the first that fits deciding; and where everything
-else goes. It is saved whole, and the server takes it at once.
+else goes. That is the simple routing; the advanced is the routing itself, as
+JSON. Either is saved whole, the server checks it, and takes it at once.
 
 ## Trying the ways
 
-A server's *Try the ways* tries each of its ways from the panel's machine as a
+On a server's *Ways*, *Try from here* tries each of its ways from the panel's machine as a
 client would, through to the internet, and says for each that fails what is
 wrong and what to do: a port a firewall closes, nothing listening, a
 certificate or name that is not the way's, a DNS record that is missing; for a
 CDN way, a name not proxied at Cloudflare, an SSL mode that does not fit
 (525, 526), an origin port Cloudflare cannot reach, WebSockets off; for a DNS
-way, an NS record that is missing or points elsewhere. A server on the panel's
+way, an NS record that is missing or points elsewhere: on each way's line. A server on the panel's
 own machine is tried from inside it, which a firewall at the provider does not
 stop: try it from a phone too.
 

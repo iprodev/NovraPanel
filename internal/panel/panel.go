@@ -190,6 +190,8 @@ func (p *Panel) Handler() http.Handler {
 	mux.HandleFunc("GET /api/customers/{id}", p.signedIn(p.getCustomer))
 	mux.HandleFunc("PATCH /api/customers/{id}", p.signedIn(p.changeCustomer))
 	mux.HandleFunc("DELETE /api/customers/{id}", p.signedIn(p.removeCustomer))
+	mux.HandleFunc("GET /api/plans", p.signedIn(p.getPlans))
+	mux.HandleFunc("PUT /api/plans", p.signedIn(p.setPlans))
 	mux.HandleFunc("GET /", p.page)
 	return guard(p.customersPages(p.underBase(mux)))
 }

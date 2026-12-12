@@ -232,6 +232,14 @@ export interface Routing {
   outbounds?: Outbound[];
 }
 
+// A plan a new customer starts with: a quota in bytes (0, none), days (0,
+// no end) and devices at once (0, any number).
+export interface Plan {
+  quota: number;
+  days: number;
+  devices: number;
+}
+
 export interface Me {
   name: string;
   version: string;
@@ -332,6 +340,8 @@ export const api = {
   updates: () => call<UpdatesView>("GET", "api/updates"),
   askUpdate: (target: string) => call<UpdatesView>("POST", "api/updates", { target }),
   restore: (backup: unknown) => call<{ servers: number; customers: number }>("POST", "api/restore", backup),
+  plans: () => call<Plan[]>("GET", "api/plans"),
+  setPlans: (plans: Plan[]) => call<Plan[]>("PUT", "api/plans", plans),
 };
 
 // The panel's own user on each server, for trying its ways: no customer.

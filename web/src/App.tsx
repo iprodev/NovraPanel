@@ -1,40 +1,49 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The page: signed in or not, and which screen, by the address's hash so
-// that the phone's back button goes back.
+// The page: signed in or not, which screen (by the address's hash, so that
+// the phone's back button goes back), and its look.
 
 import { useEffect, useState } from "react";
 import { api, onSignedOut, type Me } from "./api";
 import { saveLang, savedLang, translate, type Lang } from "./i18n";
-import { LangContext, Logo, useLang } from "./ui";
+import { Icon, LangContext, Logo, useLang } from "./ui";
 import { Login } from "./Login";
 import { Servers } from "./Servers";
 import { ServerPage } from "./ServerPage";
 import { Settings } from "./Settings";
 import { Customers } from "./Customers";
 
+export type Tab = "status" | "ways" | "routing";
+
 export type Route =
+  | { screen: "customers"; id?: string; server?: string }
   | { screen: "servers" }
-  | { screen: "server"; id: string; user?: string }
-  | { screen: "customers"; id?: string }
+  | { screen: "server"; id: string; tab: Tab }
   | { screen: "settings" };
 
 export function parseRoute(hash: string): Route {
   const parts = hash.replace(/^#\/?/, "").split("/").map(decodeURIComponent);
-  if (parts[0] === "s" && parts[1]) return { screen: "server", id: parts[1], user: parts[2] === "u" ? parts[3] : undefined };
+  if (parts[0] === "s" && parts[1]) {
+    const tab: Tab = parts[2] === "ways" || parts[2] === "routing" ? parts[2] : "status";
+    return { screen: "server", id: parts[1], tab };
+  }
+  if (parts[0] === "s") return { screen: "servers" };
   if (parts[0] === "settings") return { screen: "settings" };
-  if (parts[0] === "c") return { screen: "customers", id: parts[1] || undefined };
-  return { screen: "servers" };
+  if (parts[0] === "c" && parts[1] === "on" && parts[2]) return { screen: "customers", server: parts[2] };
+  if (parts[0] === "c" && parts[1]) return { screen: "customers", id: parts[1] };
+  return { screen: "customers" };
 }
 
 export function href(r: Route): string {
   switch (r.screen) {
     case "server":
-      return `#/s/${encodeURIComponent(r.id)}${r.user ? `/u/${encodeURIComponent(r.user)}` : ""}`;
+      return `#/s/${encodeURIComponent(r.id)}${r.tab === "status" ? "" : "/" + r.tab}`;
+    case "servers":
+      return "#/s";
     case "settings":
       return "#/settings";
-    case "customers":
-      return r.id ? `#/c/${encodeURIComponent(r.id)}` : "#/c";
     default:
+      if (r.id) return `#/c/${encodeURIComponent(r.id)}`;
+      if (r.server) return `#/c/on/${encodeURIComponent(r.server)}`;
       return "#/";
   }
 }
@@ -55,8 +64,46 @@ function useRoute(): Route {
   return route;
 }
 
+export type Theme = "system" | "light" | "dark";
+
+function savedTheme(): Theme {
+  try {
+    const v = localStorage.getItem("novra-panel-theme");
+    if (v === "light" || v === "dark") return v;
+  } catch {
+    // no storage here: the device decides
+  }
+  return "system";
+}
+
+// useTheme keeps the page's look: the device's, or the one chosen.
+function useTheme(): [Theme, (t: Theme) => void] {
+  const [theme, setTheme] = useState<Theme>(savedTheme);
+  useEffect(() => {
+    const dark = matchMedia("(prefers-color-scheme: dark)");
+    const apply = () => {
+      const on = theme === "dark" || (theme === "system" && dark.matches);
+      document.documentElement.dataset.theme = on ? "dark" : "light";
+    };
+    apply();
+    dark.addEventListener("change", apply);
+    return () => dark.removeEventListener("change", apply);
+  }, [theme]);
+  const change = (t: Theme) => {
+    setTheme(t);
+    try {
+      if (t === "system") localStorage.removeItem("novra-panel-theme");
+      else localStorage.setItem("novra-panel-theme", t);
+    } catch {
+      // kept for this visit alone
+    }
+  };
+  return [theme, change];
+}
+
 export function App() {
   const [lang, setLang] = useState<Lang>(savedLang);
+  const [theme, setTheme] = useTheme();
   const [me, setMe] = useState<Me | null | undefined>(undefined);
   const route = useRoute();
 
@@ -71,6 +118,11 @@ export function App() {
     api.me().then(setMe, () => setMe(null));
   }, []);
 
+  // A screen is shown from its top.
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [route.screen, route.screen === "server" ? route.id : "", route.screen === "customers" ? route.id : ""]);
+
   const changeLang = (l: Lang) => {
     setLang(l);
     saveLang(l);
@@ -79,18 +131,22 @@ export function App() {
   let screen;
   if (me === undefined) screen = <div className="loading" />;
   else if (me === null) screen = <Login onSignedIn={setMe} lang={lang} onLang={changeLang} />;
-  else if (route.screen === "server") screen = <ServerPage id={route.id} user={route.user} />;
-  else if (route.screen === "customers") screen = <Customers open={route.id} />;
+  else if (route.screen === "server") screen = <ServerPage id={route.id} tab={route.tab} />;
+  else if (route.screen === "servers") screen = <Servers />;
   else if (route.screen === "settings")
-    screen = <Settings me={me} lang={lang} onLang={changeLang} onSignedOut={() => setMe(null)} />;
-  else screen = <Servers />;
+    screen = <Settings me={me} lang={lang} onLang={changeLang} theme={theme} onTheme={setTheme} onSignedOut={() => setMe(null)} />;
+  else screen = <Customers open={route.id} server={route.server} />;
 
+  // Screens below another (one customer, one server) have the way back
+  // instead of the bar, on a phone.
+  const sub = route.screen === "server" || (route.screen === "customers" && !!route.id);
   return (
     <LangContext.Provider value={lang}>
       {me ? (
-        <div className="frame">
-          <TopBar route={route} />
+        <div className={sub ? "frame sub" : "frame"}>
+          <Rail route={route} version={me.version} />
           <main className="main">{screen}</main>
+          <BottomNav route={route} />
         </div>
       ) : (
         screen
@@ -99,40 +155,49 @@ export function App() {
   );
 }
 
-function TopBar({ route }: { route: Route }) {
+const places = [
+  { screen: "customers", icon: "people", word: "customers" },
+  { screen: "servers", icon: "servers", word: "servers" },
+  { screen: "settings", icon: "settings", word: "settings" },
+] as const;
+
+function isAt(route: Route, screen: string) {
+  return route.screen === screen || (screen === "servers" && route.screen === "server");
+}
+
+function Rail({ route, version }: { route: Route; version: string }) {
   const { t } = useLang();
   return (
-    <header className="topbar">
-      <a className="mark" href={href({ screen: "servers" })} aria-label="NovraPanel">
+    <aside className="rail">
+      <a className="mark" href="#/">
         <Logo />
         <span>NovraPanel</span>
       </a>
-      <nav>
-        <a href={href({ screen: "servers" })} aria-current={route.screen === "servers" || route.screen === "server" ? "page" : undefined}>
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <rect x="4" y="4" width="16" height="6" rx="1.5" />
-            <rect x="4" y="14" width="16" height="6" rx="1.5" />
-            <path d="M8 7h.01M8 17h.01" />
-          </svg>
-          <span className="label">{t("servers")}</span>
-        </a>
-        <a href={href({ screen: "customers" })} aria-current={route.screen === "customers" ? "page" : undefined}>
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <circle cx="9" cy="8" r="3.2" />
-            <path d="M3.5 19c.8-3.2 3-5 5.5-5s4.7 1.8 5.5 5" />
-            <path d="M15.5 5.2a3 3 0 0 1 0 5.6M17.5 14.4c1.5.7 2.6 2.4 3 4.6" />
-          </svg>
-          <span className="label">{t("customers")}</span>
-        </a>
-        <a href={href({ screen: "settings" })} aria-current={route.screen === "settings" ? "page" : undefined}>
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M4 7h10M18 7h2M4 17h2M10 17h10" />
-            <circle cx="16" cy="7" r="2" />
-            <circle cx="8" cy="17" r="2" />
-          </svg>
-          <span className="label">{t("settings")}</span>
-        </a>
+      <nav aria-label={t("places")}>
+        {places.map((p) => (
+          <a key={p.screen} href={href({ screen: p.screen } as Route)} aria-current={isAt(route, p.screen) ? "page" : undefined}>
+            <Icon name={p.icon} />
+            <span>{t(p.word)}</span>
+          </a>
+        ))}
       </nav>
-    </header>
+      <span className="version" dir="ltr">
+        NovraPanel {version || "dev"}
+      </span>
+    </aside>
+  );
+}
+
+function BottomNav({ route }: { route: Route }) {
+  const { t } = useLang();
+  return (
+    <nav className="bottom-nav" aria-label={t("places")}>
+      {places.map((p) => (
+        <a key={p.screen} href={href({ screen: p.screen } as Route)} aria-current={isAt(route, p.screen) ? "page" : undefined}>
+          <Icon name={p.icon} />
+          {t(p.word)}
+        </a>
+      ))}
+    </nav>
   );
 }

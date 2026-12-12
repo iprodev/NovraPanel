@@ -1,17 +1,19 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The panel's upkeep: its servers and itself brought up to date, and a
-// backup of what it keeps.
+// The panel's upkeep: its servers and itself brought up to date, one line
+// each, and a backup of what it keeps.
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, type UpdateOf, type UpdatesView } from "./api";
-import { Confirm, ErrorLine, Sheet, useErrorText, useLang } from "./ui";
+import * as fmt from "./format";
+import { Chevron, Confirm, ErrorLine, Sheet, Tag, useErrorText, useLang } from "./ui";
 
-export function UpdatesCard() {
-  const { t } = useLang();
+export function UpdatesGroup() {
+  const { lang, t } = useLang();
   const errorText = useErrorText();
   const [v, setV] = useState<UpdatesView | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState("");
+  const [log, setLog] = useState<UpdateOf | null>(null);
   const load = useCallback(async () => {
     try {
       setV(await api.updates());
@@ -39,76 +41,83 @@ export function UpdatesCard() {
     }
   };
   const all = v ? [v.panel, ...v.servers] : [];
-  const anyNewer = all.some((u) => u.newer && u.can && !u.asked);
+  const newer = all.filter((u) => u.newer && u.can && !u.asked);
   return (
-    <div className="setting">
-      <div className="users-head">
-        <h2>{t("updatesTitle")}</h2>
-        {anyNewer && (
-          <button className="primary" onClick={() => ask("all")} disabled={!!busy}>
-            {t("updateAll")}
-          </button>
-        )}
-      </div>
-      <p className="quiet small">{t("updatesHelp")}</p>
-      <ErrorLine text={error} />
+    <>
+      <h2 className="group-heading">{t("updatesTitle")}</h2>
       {v && (
-        <ul className="plain-list update-list">
-          <UpdateRow u={v.panel} target="panel" busy={busy} onAsk={ask} />
+        <ul className="group">
+          <UpdateRow u={v.panel} target="panel" busy={busy} onAsk={ask} onLog={setLog} />
           {v.servers.map((u) => (
-            <UpdateRow key={u.id} u={u} target={u.id ?? ""} busy={busy} onAsk={ask} />
+            <UpdateRow key={u.id} u={u} target={u.id ?? ""} busy={busy} onAsk={ask} onLog={setLog} />
           ))}
+          {newer.length > 1 && (
+            <li>
+              <button className="item" onClick={() => ask("all")} disabled={!!busy}>
+                <span className="what">
+                  <span className="title strong" style={{ color: "var(--on-tonal)" }}>
+                    {t("updateAllN", { n: fmt.number(lang, newer.length) })}
+                  </span>
+                </span>
+              </button>
+            </li>
+          )}
         </ul>
       )}
-    </div>
+      <ErrorLine text={error} />
+      <p className="help">{t("updatesHelpShort")}</p>
+      {log && (
+        <Sheet title={t("updateFailed")} onClose={() => setLog(null)}>
+          <pre dir="ltr">{log.last?.log}</pre>
+        </Sheet>
+      )}
+    </>
   );
 }
 
-function UpdateRow(props: { u: UpdateOf; target: string; busy: string; onAsk: (t: string) => void }) {
+function UpdateRow(props: { u: UpdateOf; target: string; busy: string; onAsk: (t: string) => void; onLog: (u: UpdateOf) => void }) {
   const { t } = useLang();
   const u = props.u;
   const failed = u.last && !u.last.ok && !u.asked;
+  let end;
+  if (u.error) end = <span className="value small bad-ink">{t("noAnswer")}</span>;
+  else if (u.asked)
+    end = (
+      <span className="waiting small">
+        <span className="dot" aria-hidden="true" />
+        {t("updateAsked")}
+      </span>
+    );
+  else if (u.newer && u.can)
+    end = (
+      <button onClick={() => props.onAsk(props.target)} disabled={!!props.busy}>
+        {t("updateTo", { v: u.latest ?? "" })}
+      </button>
+    );
+  else if (u.newer) end = null;
+  else end = <Tag kind="ok">{t("upToDate")}</Tag>;
   return (
-    <li className="item update">
-      <div className="update-top">
-        <strong>{u.name}</strong>
-        <span className="quiet small" dir="ltr">
+    <li className="item" style={{ paddingInlineEnd: 8 }}>
+      <span className="what">
+        <span className="title">
+          <bdi>{u.name}</bdi>
+        </span>
+        <span className="sub ltr">
           {u.version || "?"}
         </span>
-      </div>
-      {u.error ? (
-        <p className="way-error small">
-          <bdi dir="ltr">{u.error}</bdi>
-        </p>
-      ) : u.asked ? (
-        <p className="waiting small" role="status">
-          <span className="dot" aria-hidden="true" /> {t("updateAsked")}
-        </p>
-      ) : u.newer ? (
-        <div className="row tight">
-          <span className="small">{t("newerIs", { v: u.latest ?? "" })}</span>
-          {u.can ? (
-            <button onClick={() => props.onAsk(props.target)} disabled={!!props.busy}>
-              {t("update")}
-            </button>
-          ) : (
-            <span className="quiet small">{t("updateCannot")}</span>
-          )}
-        </div>
-      ) : (
-        <p className="ok-line small">{t("upToDate")}</p>
-      )}
-      {failed && (
-        <details className="small">
-          <summary className="way-error">{t("updateFailed")}</summary>
-          <pre dir="ltr">{u.last?.log}</pre>
-        </details>
-      )}
+        {u.newer && !u.can && !u.asked && <span className="sub warn-ink">{t("updateCannotShort", { v: u.latest ?? "" })}</span>}
+        {failed && (
+          <button className="link-button small bad-ink" style={{ alignSelf: "flex-start" }} onClick={() => props.onLog(u)}>
+            {t("updateFailedSee")}
+          </button>
+        )}
+      </span>
+      {end}
     </li>
   );
 }
 
-export function BackupCard() {
+export function BackupGroup() {
   const { t, lang } = useLang();
   const errorText = useErrorText();
   const file = useRef<HTMLInputElement>(null);
@@ -129,22 +138,34 @@ export function BackupCard() {
     if (file.current) file.current.value = "";
   };
   return (
-    <div className="setting">
-      <h2>{t("backupTitle")}</h2>
-      <p className="quiet small">{t("backupHelp")}</p>
+    <>
+      <h2 className="group-heading">{t("backupTitle")}</h2>
+      <ul className="group">
+        <li>
+          <a className="item" href="api/backup" download>
+            <span className="what">
+              <span className="title">{t("backupDownload")}</span>
+            </span>
+            <Chevron />
+          </a>
+        </li>
+        <li>
+          <button className="item" onClick={() => file.current?.click()}>
+            <span className="what">
+              <span className="title">{t("backupRestore")}</span>
+            </span>
+            <Chevron />
+          </button>
+        </li>
+      </ul>
+      <input ref={file} type="file" accept="application/json,.json" hidden onChange={(e) => pick(e.target.files?.[0])} />
+      <p className="help">{t("backupHelpShort")}</p>
       <ErrorLine text={error} />
       {done && (
         <p className="ok-line" role="status">
           {done}
         </p>
       )}
-      <div className="row">
-        <a className="button" href="api/backup" download>
-          {t("backupDownload")}
-        </a>
-        <button onClick={() => file.current?.click()}>{t("backupRestore")}</button>
-        <input ref={file} type="file" accept="application/json,.json" hidden onChange={(e) => pick(e.target.files?.[0])} />
-      </div>
       {pending !== null && (
         <Sheet title={t("backupRestore")} onClose={() => setPending(null)}>
           <Confirm
@@ -155,7 +176,7 @@ export function BackupCard() {
               try {
                 const r = await api.restore(pending);
                 setPending(null);
-                setDone(t("backupRestored", { servers: r.servers.toLocaleString(lang === "fa" ? "fa-IR" : "en"), customers: r.customers.toLocaleString(lang === "fa" ? "fa-IR" : "en") }));
+                setDone(t("backupRestored", { servers: fmt.number(lang, r.servers), customers: fmt.number(lang, r.customers) }));
               } catch (e) {
                 setPending(null);
                 setError(errorText(e));
@@ -164,6 +185,6 @@ export function BackupCard() {
           />
         </Sheet>
       )}
-    </div>
+    </>
   );
 }

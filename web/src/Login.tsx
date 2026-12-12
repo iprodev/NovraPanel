@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useState, type FormEvent } from "react";
-import { api, type Me } from "./api";
+import { ApiError, api, type Me } from "./api";
 import { translate, type Lang } from "./i18n";
-import { ApiError } from "./api";
 import { ErrorLine, Field, Logo } from "./ui";
 
 export function Login(props: { onSignedIn: (m: Me) => void; lang: Lang; onLang: (l: Lang) => void }) {
@@ -29,10 +28,8 @@ export function Login(props: { onSignedIn: (m: Me) => void; lang: Lang; onLang: 
 
   return (
     <div className="login">
-      <div className="login-art" aria-hidden="true">
-        <Logo />
-      </div>
       <form className="login-form" onSubmit={submit}>
+        <Logo />
         <h1>NovraPanel</h1>
         <Field label={t("name")} value={name} onChange={setName} autoComplete="username" dir="ltr" required />
         <Field label={t("password")} value={password} onChange={setPassword} type="password" autoComplete="current-password" dir="ltr" required />
@@ -40,7 +37,7 @@ export function Login(props: { onSignedIn: (m: Me) => void; lang: Lang; onLang: 
         <button className="primary wide" type="submit" disabled={busy || !name || !password}>
           {busy ? t("signingIn") : t("signIn")}
         </button>
-        <div className="lang-switch" role="group" aria-label={t("language")}>
+        <div className="segments" role="group" aria-label={t("language")}>
           <button type="button" aria-pressed={props.lang === "fa"} onClick={() => props.onLang("fa")}>
             فارسی
           </button>
