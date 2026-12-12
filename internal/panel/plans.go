@@ -70,6 +70,10 @@ func (p *Panel) getPlans(w http.ResponseWriter, r *http.Request) {
 		p.customersFailed(w, err)
 		return
 	}
+	if resellerOf(r) != "" {
+		// No limit is the owner's alone to give.
+		plans = slices.DeleteFunc(plans, func(pl Plan) bool { return pl.Quota == 0 })
+	}
 	writeJSON(w, http.StatusOK, plans)
 }
 

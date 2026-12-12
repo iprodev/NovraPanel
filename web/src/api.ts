@@ -171,6 +171,10 @@ export interface Customer {
   page: string;
   pin?: string;
   link?: string;
+  // owner is the reseller whose customer they are; owner_name, their
+  // name, as the panel's owner sees it.
+  owner?: string;
+  owner_name?: string;
 }
 
 export interface CustomerChange {
@@ -185,6 +189,7 @@ export interface CustomerChange {
   servers?: string[];
   reset?: boolean;
   new_key?: boolean;
+  owner?: string;
 }
 
 // The machine a server runs on, now.
@@ -240,9 +245,93 @@ export interface Plan {
   devices: number;
 }
 
+// Who is signed in: the panel's owner, or a reseller with their credit
+// (bytes they may give), what they gave of it, their customers and how
+// many they may have (0, any number), and the servers they may use.
 export interface Me {
   name: string;
   version: string;
+  role: "owner" | "reseller";
+  credit?: number;
+  given?: number;
+  customers?: number;
+  max_customers?: number;
+  servers?: { id: string; name: string }[];
+}
+
+export interface Reseller {
+  id: string;
+  name: string;
+  credit: number;
+  max_customers?: number;
+  servers?: string[];
+  disabled?: boolean;
+  spent?: number;
+  note?: string;
+  added: string;
+  given: number;
+  used: number;
+  customers: number;
+}
+
+export interface ResellerChange {
+  name?: string;
+  password?: string;
+  credit?: string;
+  max_customers?: number;
+  servers?: string[];
+  disabled?: boolean;
+  note?: string;
+}
+
+// What was moved each day, the oldest first, and in all.
+export interface UsageView {
+  days: { day: string; bytes: number }[];
+  total: number;
+}
+
+export interface ReportTry {
+  way: string;
+  form?: string;
+  port?: number;
+  ok?: boolean;
+  ms?: number;
+  why?: string;
+}
+
+export interface ReportGroup {
+  country?: string;
+  operator?: string;
+  operator_name?: string;
+  way: string;
+  form?: string;
+  port?: number;
+  ok: number;
+  failed: number;
+  ms?: number;
+  why?: Record<string, number>;
+  last: string;
+}
+
+export interface ReportsView {
+  from: string;
+  total: number;
+  asked?: string;
+  countries: { country: string; reports: number }[];
+  groups: ReportGroup[];
+  servers: { id: string; name: string; reports: number; keeps: boolean }[];
+}
+
+export interface CustomerReport {
+  server: string;
+  server_name?: string;
+  time: string;
+  country?: string;
+  engine?: string;
+  os?: string;
+  operator?: string;
+  operator_name?: string;
+  tries: ReportTry[];
 }
 
 export class ApiError extends Error {
@@ -342,6 +431,17 @@ export const api = {
   restore: (backup: unknown) => call<{ servers: number; customers: number }>("POST", "api/restore", backup),
   plans: () => call<Plan[]>("GET", "api/plans"),
   setPlans: (plans: Plan[]) => call<Plan[]>("PUT", "api/plans", plans),
+
+  resellers: () => call<Reseller[]>("GET", "api/resellers"),
+  addReseller: (r: ResellerChange) => call<Reseller>("POST", "api/resellers", r),
+  changeReseller: (id: string, r: ResellerChange) => call<Reseller>("PATCH", `api/resellers/${enc(id)}`, r),
+  removeReseller: (id: string) => call<void>("DELETE", `api/resellers/${enc(id)}`),
+
+  customerUsage: (id: string, days = 30) => call<UsageView>("GET", `api/customers/${enc(id)}/usage?days=${days}`),
+  serverUsage: (id: string, days = 30) => call<UsageView>("GET", `api/servers/${enc(id)}/usage?days=${days}`),
+  customerReports: (id: string) => call<CustomerReport[]>("GET", `api/customers/${enc(id)}/reports`),
+  reports: (days: number, server = "", country = "") =>
+    call<ReportsView>("GET", `api/reports?days=${days}${server ? "&server=" + enc(server) : ""}${country ? "&country=" + enc(country) : ""}`),
 };
 
 // The panel's own user on each server, for trying its ways: no customer.

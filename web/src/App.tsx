@@ -11,13 +11,17 @@ import { Servers } from "./Servers";
 import { ServerPage } from "./ServerPage";
 import { Settings } from "./Settings";
 import { Customers } from "./Customers";
+import { Resellers } from "./Resellers";
+import { Reports } from "./Reports";
 
 export type Tab = "status" | "ways" | "routing";
 
 export type Route =
-  | { screen: "customers"; id?: string; server?: string }
+  | { screen: "customers"; id?: string; server?: string; owner?: string }
   | { screen: "servers" }
   | { screen: "server"; id: string; tab: Tab }
+  | { screen: "resellers"; id?: string }
+  | { screen: "reports"; server?: string }
   | { screen: "settings" };
 
 export function parseRoute(hash: string): Route {
@@ -28,6 +32,9 @@ export function parseRoute(hash: string): Route {
   }
   if (parts[0] === "s") return { screen: "servers" };
   if (parts[0] === "settings") return { screen: "settings" };
+  if (parts[0] === "r") return { screen: "resellers", id: parts[1] || undefined };
+  if (parts[0] === "reports") return { screen: "reports", server: parts[1] || undefined };
+  if (parts[0] === "c" && parts[1] === "by" && parts[2]) return { screen: "customers", owner: parts[2] };
   if (parts[0] === "c" && parts[1] === "on" && parts[2]) return { screen: "customers", server: parts[2] };
   if (parts[0] === "c" && parts[1]) return { screen: "customers", id: parts[1] };
   return { screen: "customers" };
@@ -41,9 +48,14 @@ export function href(r: Route): string {
       return "#/s";
     case "settings":
       return "#/settings";
+    case "resellers":
+      return r.id ? `#/r/${encodeURIComponent(r.id)}` : "#/r";
+    case "reports":
+      return r.server ? `#/reports/${encodeURIComponent(r.server)}` : "#/reports";
     default:
       if (r.id) return `#/c/${encodeURIComponent(r.id)}`;
       if (r.server) return `#/c/on/${encodeURIComponent(r.server)}`;
+      if (r.owner) return `#/c/by/${encodeURIComponent(r.owner)}`;
       return "#/";
   }
 }
@@ -121,32 +133,40 @@ export function App() {
   // A screen is shown from its top.
   useEffect(() => {
     window.scrollTo(0, 0);
-  }, [route.screen, route.screen === "server" ? route.id : "", route.screen === "customers" ? route.id : ""]);
+  }, [route.screen, route.screen === "server" || route.screen === "customers" || route.screen === "resellers" ? route.id : ""]);
 
   const changeLang = (l: Lang) => {
     setLang(l);
     saveLang(l);
   };
 
+  // A reseller has their customers and their settings alone.
+  const owner = me?.role !== "reseller";
+  const at: Route = !owner && route.screen !== "customers" && route.screen !== "settings" ? { screen: "customers" } : route;
+  const refreshMe = () => api.me().then(setMe, () => {});
+
   let screen;
   if (me === undefined) screen = <div className="loading" />;
   else if (me === null) screen = <Login onSignedIn={setMe} lang={lang} onLang={changeLang} />;
-  else if (route.screen === "server") screen = <ServerPage id={route.id} tab={route.tab} />;
-  else if (route.screen === "servers") screen = <Servers />;
-  else if (route.screen === "settings")
+  else if (at.screen === "server") screen = <ServerPage id={at.id} tab={at.tab} />;
+  else if (at.screen === "servers") screen = <Servers />;
+  else if (at.screen === "resellers") screen = <Resellers open={at.id} />;
+  else if (at.screen === "reports") screen = <Reports server={at.server} />;
+  else if (at.screen === "settings")
     screen = <Settings me={me} lang={lang} onLang={changeLang} theme={theme} onTheme={setTheme} onSignedOut={() => setMe(null)} />;
-  else screen = <Customers open={route.id} server={route.server} />;
+  else screen = <Customers me={me} open={at.id} server={at.server} owner={at.owner} onCredit={refreshMe} />;
 
-  // Screens below another (one customer, one server) have the way back
-  // instead of the bar, on a phone.
-  const sub = route.screen === "server" || (route.screen === "customers" && !!route.id);
+  // Screens below another (one customer, one server, one reseller, the
+  // reports) have the way back instead of the bar, on a phone.
+  const sub = at.screen === "server" || at.screen === "reports" || ((at.screen === "customers" || at.screen === "resellers") && !!at.id);
+  const places = owner ? ownerPlaces : resellerPlaces;
   return (
     <LangContext.Provider value={lang}>
       {me ? (
         <div className={sub ? "frame sub" : "frame"}>
-          <Rail route={route} version={me.version} />
+          <Rail route={at} version={me.version} places={places} />
           <main className="main">{screen}</main>
-          <BottomNav route={route} />
+          <BottomNav route={at} places={places} />
         </div>
       ) : (
         screen
@@ -155,17 +175,25 @@ export function App() {
   );
 }
 
-const places = [
+type Place = { screen: "customers" | "servers" | "resellers" | "settings"; icon: "people" | "servers" | "resellers" | "settings"; word: "customers" | "servers" | "resellers" | "settings" };
+
+const ownerPlaces: Place[] = [
   { screen: "customers", icon: "people", word: "customers" },
   { screen: "servers", icon: "servers", word: "servers" },
+  { screen: "resellers", icon: "resellers", word: "resellers" },
   { screen: "settings", icon: "settings", word: "settings" },
-] as const;
+];
+
+const resellerPlaces: Place[] = [
+  { screen: "customers", icon: "people", word: "customers" },
+  { screen: "settings", icon: "settings", word: "settings" },
+];
 
 function isAt(route: Route, screen: string) {
-  return route.screen === screen || (screen === "servers" && route.screen === "server");
+  return route.screen === screen || (screen === "servers" && (route.screen === "server" || route.screen === "reports"));
 }
 
-function Rail({ route, version }: { route: Route; version: string }) {
+function Rail({ route, version, places }: { route: Route; version: string; places: Place[] }) {
   const { t } = useLang();
   return (
     <aside className="rail">
@@ -188,7 +216,7 @@ function Rail({ route, version }: { route: Route; version: string }) {
   );
 }
 
-function BottomNav({ route }: { route: Route }) {
+function BottomNav({ route, places }: { route: Route; places: Place[] }) {
   const { t } = useLang();
   return (
     <nav className="bottom-nav" aria-label={t("places")}>

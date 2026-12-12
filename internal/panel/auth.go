@@ -35,6 +35,8 @@ type signIns struct {
 
 type signIn struct {
 	until time.Time
+	// who signed in: "" the panel's owner, else a reseller's ID.
+	who string
 	// hash is the password's hash it was made under: a new password ends
 	// every sign-in made with the old one.
 	hash string
@@ -86,7 +88,7 @@ func (s *signIns) fail(addr string) {
 	}
 }
 
-func (s *signIns) succeed(addr, hash string) string {
+func (s *signIns) succeed(addr, who, hash string) string {
 	b := make([]byte, 32)
 	rand.Read(b)
 	token := hex.EncodeToString(b)
@@ -99,24 +101,33 @@ func (s *signIns) succeed(addr, hash string) string {
 			delete(s.sessions, t)
 		}
 	}
-	s.sessions[token] = signIn{until: now.Add(sessionLife), hash: hash}
+	s.sessions[token] = signIn{until: now.Add(sessionLife), who: who, hash: hash}
 	return token
 }
 
-// check says whether token is a sign-in that holds, under the password
-// whose hash is hash, and makes it last longer.
-func (s *signIns) check(token, hash string) bool {
+// check says who token is the sign-in of, if it holds: made under the
+// password whose hash hashOf says they have now, by someone who may
+// still sign in. It makes it last longer.
+func (s *signIns) check(token string, hashOf func(who string) (string, bool)) (string, bool) {
+	s.mu.Lock()
+	si, ok := s.sessions[token]
+	s.mu.Unlock()
+	now := s.now()
+	if !ok || now.After(si.until) {
+		s.end(token)
+		return "", false
+	}
+	if hash, may := hashOf(si.who); !may || hash != si.hash {
+		s.end(token)
+		return "", false
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	si, ok := s.sessions[token]
-	now := s.now()
-	if !ok || now.After(si.until) || si.hash != hash {
-		delete(s.sessions, token)
-		return false
+	if cur, ok := s.sessions[token]; ok {
+		cur.until = now.Add(sessionLife)
+		s.sessions[token] = cur
 	}
-	si.until = now.Add(sessionLife)
-	s.sessions[token] = si
-	return true
+	return si.who, true
 }
 
 func (s *signIns) end(token string) {

@@ -6,7 +6,8 @@
 // and changes them one gigabyte, one day, one device at a time.
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { api, type Customer, type CustomerChange, type Online, type Plan, type ServerView } from "./api";
+import { api, type Customer, type CustomerChange, type CustomerReport, type Me, type Online, type Plan, type Reseller, type ServerView, type UsageView } from "./api";
+import { TriesLine, countryName, flag, operatorName } from "./Reports";
 import { go, href } from "./App";
 import * as fmt from "./format";
 import type { Key, Lang } from "./i18n";
@@ -29,6 +30,7 @@ import {
   Switch,
   Tag,
   useErrorText,
+  UsageChart,
   useLang,
   useWide,
 } from "./ui";
@@ -77,27 +79,47 @@ function endText(c: Customer, t: T, lang: Lang): string {
   return t("daysLeft", { n: fmt.number(lang, left) });
 }
 
-export function Customers({ open, server }: { open?: string; server?: string }) {
+// asServers are the servers a reseller may use, as the screens take
+// servers.
+function asServers(me: Me): ServerView[] {
+  return (me.servers ?? []).map((s) => ({ id: s.id, name: s.name, host: "", added: "" }));
+}
+
+export function Customers({ me, open, server, owner, onCredit }: { me: Me; open?: string; server?: string; owner?: string; onCredit: () => void }) {
   const { lang, t } = useLang();
   const errorText = useErrorText();
   const wide = useWide();
+  const reseller = me.role === "reseller";
   const [list, setList] = useState<Customer[] | null>(null);
-  const [servers, setServers] = useState<ServerView[]>([]);
+  const [servers, setServers] = useState<ServerView[]>(reseller ? asServers(me) : []);
+  const [resellers, setResellers] = useState<Reseller[]>([]);
   const [error, setError] = useState("");
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
+  // whose is which customers are shown: every one (""), the owner's own
+  // ("-"), or one reseller's (their ID).
+  const [whose, setWhose] = useState(owner ?? "");
+  useEffect(() => setWhose(owner ?? ""), [owner]);
 
   const load = useCallback(async () => {
     try {
-      const [c, s] = await Promise.all([api.customers(), api.servers()]);
-      setList(c);
-      setServers(s);
+      if (reseller) {
+        setList(await api.customers());
+      } else {
+        const [c, s] = await Promise.all([api.customers(), api.servers()]);
+        setList(c);
+        setServers(s);
+        api.resellers().then(setResellers, () => {});
+      }
       setError("");
     } catch (e) {
       setError(errorText(e));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [reseller]);
+  useEffect(() => {
+    if (reseller) setServers(asServers(me));
+  }, [me, reseller]);
 
   useEffect(() => {
     load();
@@ -106,43 +128,55 @@ export function Customers({ open, server }: { open?: string; server?: string }) 
   }, [load]);
 
   const looks = useMemo(() => new Map((list ?? []).map((c) => [c.id, lookOf(c, t, lang)])), [list, lang]); // eslint-disable-line react-hooks/exhaustive-deps
+  const ofWhose = (c: Customer) => whose === "" || (whose === "-" ? !c.owner : c.owner === whose);
   const counts = useMemo(() => {
-    const all = (list ?? []).filter((c) => !server || c.servers.includes(server)).map((c) => looks.get(c.id)!);
+    const all = (list ?? []).filter((c) => (!server || c.servers.includes(server)) && ofWhose(c)).map((c) => looks.get(c.id)!);
     return { all: all.length, soon: all.filter((l) => l.soon).length, ended: all.filter((l) => l.ended).length, off: all.filter((l) => l.off).length, online: all.filter((l) => l.online > 0).length };
-  }, [looks, list, server]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [looks, list, server, whose]);
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase();
     return (list ?? [])
       .filter((c) => !server || c.servers.includes(server))
+      .filter(ofWhose)
       .filter((c) => !q || c.name.toLowerCase().includes(q) || (c.note ?? "").toLowerCase().includes(q))
       .filter((c) => {
         const l = looks.get(c.id)!;
         return filter === "all" || (filter === "soon" && l.soon) || (filter === "ended" && l.ended) || (filter === "off" && l.off) || (filter === "online" && l.online > 0);
       })
       .sort((a, b) => looks.get(a.id)!.rank - looks.get(b.id)!.rank || a.name.localeCompare(b.name));
-  }, [list, looks, query, filter, server]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [list, looks, query, filter, server, whose]);
 
   const opened = list?.find((c) => c.id === open);
   const replace = (c: Customer) => setList((l) => (l ?? []).map((o) => (o.id === c.id ? c : o)));
   const detail =
     open === "new" ? (
       <NewCustomer
+        me={me}
         servers={servers}
         wide={wide}
         onAdded={(c) => {
           setList((l) => [...(l ?? []), c]);
+          onCredit();
           go({ screen: "customers", id: c.id }, true);
         }}
       />
     ) : opened ? (
       <CustomerPage
         key={opened.id}
+        me={me}
         customer={opened}
         servers={servers}
+        resellers={resellers}
         wide={wide}
-        onChanged={replace}
+        onChanged={(c) => {
+          replace(c);
+          onCredit();
+        }}
         onRemoved={(id) => {
           setList((l) => (l ?? []).filter((o) => o.id !== id));
+          onCredit();
           go({ screen: "customers" }, true);
         }}
       />
@@ -173,13 +207,16 @@ export function Customers({ open, server }: { open?: string; server?: string }) 
           </a>
         </Head>
         <ErrorLine text={error} />
+        {reseller && <CreditCard me={me} />}
         {list && servers.length === 0 && (
           <div className="empty">
             <h2>{t("noServers")}</h2>
-            <p>{t("customersNoServers")}</p>
-            <a className="button primary" href={href({ screen: "servers" })}>
-              {t("addServer")}
-            </a>
+            <p>{reseller ? t("resellerNoServers") : t("customersNoServers")}</p>
+            {!reseller && (
+              <a className="button primary" href={href({ screen: "servers" })}>
+                {t("addServer")}
+              </a>
+            )}
           </div>
         )}
         {list && list.length > 0 && (
@@ -201,6 +238,19 @@ export function Customers({ open, server }: { open?: string; server?: string }) 
                     {t(word)} {fmt.number(lang, counts[f])}
                   </button>
                 ),
+              )}
+              {!reseller && resellers.length > 0 && (
+                <>
+                  <button aria-pressed={whose === "-"} onClick={() => setWhose(whose === "-" ? "" : "-")}>
+                    {t("mine")}
+                  </button>
+                  {resellers.map((r) => (
+                    <button key={r.id} aria-pressed={whose === r.id} onClick={() => setWhose(whose === r.id ? "" : r.id)}>
+                      <Icon name="resellers" className="chip-icon" />
+                      <bdi dir="ltr">{r.name}</bdi>
+                    </button>
+                  ))}
+                </>
               )}
             </div>
           </>
@@ -234,6 +284,33 @@ export function Customers({ open, server }: { open?: string; server?: string }) 
   );
 }
 
+// CreditCard is a reseller's credit: what they gave of it, what is left,
+// and their customers.
+function CreditCard({ me }: { me: Me }) {
+  const { lang, t } = useLang();
+  const credit = me.credit ?? 0;
+  const given = me.given ?? 0;
+  const share = credit > 0 ? given / credit : 1;
+  return (
+    <div className="group credit-card">
+      <div className="item stack">
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 10 }}>
+          <span className="title">{t("yourCredit")}</span>
+          <strong>{t("leftN", { left: fmt.bytes(lang, Math.max(0, credit - given)) })}</strong>
+        </div>
+        <Bar share={share} level={share >= 1 ? "bad" : share >= 0.9 ? "warn" : undefined} />
+        <span className="sub">
+          {t("givenOf", { given: fmt.bytes(lang, given), credit: fmt.bytes(lang, credit) })}
+          {t("comma")}
+          {me.max_customers
+            ? t("customersNOfM", { n: fmt.number(lang, me.customers ?? 0), of: fmt.number(lang, me.max_customers) })
+            : t("customersN", { n: fmt.number(lang, me.customers ?? 0) })}
+        </span>
+      </div>
+    </div>
+  );
+}
+
 function CustomerRow({ c, look }: { c: Customer; look: Look }) {
   const { lang, t } = useLang();
   return (
@@ -249,6 +326,12 @@ function CustomerRow({ c, look }: { c: Customer; look: Look }) {
         {usageText(c, t, lang)}
         {t("comma")}
         {endText(c, t, lang)}
+        {c.owner_name && (
+          <>
+            {t("comma")}
+            <bdi dir="ltr">{c.owner_name}</bdi>
+          </>
+        )}
       </span>
     </a>
   );
@@ -291,6 +374,12 @@ function CustomerTable({ list, looks, open, servers }: { list: Customer[]; looks
                   </a>
                   {l.tag && l.tag.kind !== "live" && l.tag.kind !== "warn" && <Tag kind={l.tag.kind}>{l.tag.text}</Tag>}
                 </span>
+                {c.owner_name && (
+                  <span className="quiet small owner-line">
+                    <Icon name="resellers" className="chip-icon" />
+                    <bdi dir="ltr">{c.owner_name}</bdi>
+                  </span>
+                )}
               </th>
               <td>
                 <span className="use-cell">
@@ -347,15 +436,29 @@ function endFor(c: Customer, was: number | null, days: number | null): Date | nu
 
 const iso = (d: Date) => d.toISOString().replace(/\.\d+Z$/, "Z");
 
-function CustomerPage(props: { customer: Customer; servers: ServerView[]; wide: boolean; onChanged: (c: Customer) => void; onRemoved: (id: string) => void }) {
+function CustomerPage(props: {
+  me: Me;
+  customer: Customer;
+  servers: ServerView[];
+  resellers: Reseller[];
+  wide: boolean;
+  onChanged: (c: Customer) => void;
+  onRemoved: (id: string) => void;
+}) {
   const { lang, t } = useLang();
   const errorText = useErrorText();
+  const reseller = props.me.role === "reseller";
   const [cu, setCu] = useState(props.customer);
   const base = numbersOf(cu);
   const [draft, setDraft] = useState<Numbers>(base);
-  const [asking, setAsking] = useState<"" | "more" | "rename" | "servers" | "note" | "page" | "online" | "reset" | "newKey" | "remove">("");
+  const [asking, setAsking] = useState<"" | "more" | "rename" | "servers" | "note" | "page" | "online" | "reset" | "newKey" | "remove" | "reports" | "owner">("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [usage, setUsage] = useState<UsageView | null>(null);
+
+  useEffect(() => {
+    api.customerUsage(props.customer.id).then(setUsage, () => setUsage(null));
+  }, [props.customer.id, props.customer.used]);
 
   // The list does not carry the link: the customer is asked for whole.
   useEffect(() => {
@@ -419,6 +522,11 @@ function CustomerPage(props: { customer: Customer; servers: ServerView[]; wide: 
   const page = location.origin + cu.page + (cu.pin ? "#pin=" + cu.pin : "");
   const names = new Map(props.servers.map((s) => [s.id, s.name]));
   const shareGb = draft.gb ? cu.used / (draft.gb * 1e9) : 0;
+  // What a reseller has left to give this customer: their credit's rest,
+  // and what this customer has now.
+  const canGive = reseller ? Math.max(0, (props.me.credit ?? 0) - (props.me.given ?? 0)) + Math.max(cu.quota, cu.used) : Infinity;
+  const overCredit = reseller && changedGb && draft.gb !== null && Math.max(draft.gb * 1e9, cu.used) > canGive;
+  const belowUsed = reseller && changedGb && draft.gb !== null && draft.gb * 1e9 < cu.used;
   return (
     <section className="screen">
       <Head title={cu.name} titleDir="ltr" back={props.wide ? undefined : "#/"}>
@@ -463,7 +571,7 @@ function CustomerPage(props: { customer: Customer; servers: ServerView[]; wide: 
             <Stepper
               label={t("quotaGb")}
               value={draft.gb}
-              onChange={(v) => setDraft((d) => ({ ...d, gb: v === 0 ? null : v }))}
+              onChange={(v) => setDraft((d) => ({ ...d, gb: v === 0 || v === null ? (reseller ? (d.gb ?? 1) : null) : v }))}
               unit={t("gb")}
               empty={t("unlimited")}
               more={t("oneGbMore")}
@@ -475,6 +583,8 @@ function CustomerPage(props: { customer: Customer; servers: ServerView[]; wide: 
           </div>
           {draft.gb !== null && <Bar share={shareGb} level={shareGb >= 1 ? "bad" : shareGb >= 0.9 ? "warn" : undefined} />}
           <span className="sub">{draft.gb !== null ? fmt.pair(lang, cu.used, draft.gb * 1e9, t("of")) + " " + t("usedWord") : t("usedSoFar", { used: fmt.bytes(lang, cu.used) })}</span>
+          {overCredit && <span className="sub bad-ink">{t("pastCredit", { left: fmt.bytes(lang, canGive) })}</span>}
+          {belowUsed && <span className="sub bad-ink">{t("belowUsed")}</span>}
         </li>
         <li className="item">
           <span className="what">
@@ -540,6 +650,31 @@ function CustomerPage(props: { customer: Customer; servers: ServerView[]; wide: 
             <Chevron />
           </button>
         </li>
+        {!reseller && (props.resellers.length > 0 || cu.owner) && (
+          <li>
+            <button className="item" onClick={() => setAsking("owner")}>
+              <span className="what">
+                <span className="title">{t("whoseCustomer")}</span>
+              </span>
+              <span className="value">{cu.owner_name ? <bdi dir="ltr">{cu.owner_name}</bdi> : t("yours")}</span>
+              <Chevron />
+            </button>
+          </li>
+        )}
+      </ul>
+
+      <h2 className="group-heading">{t("usageDays")}</h2>
+      <div className="group chart-card">{usage ? <UsageChart days={usage.days} label={t("usageDays")} /> : <p className="quiet small chart-empty">{t("loading")}</p>}</div>
+      <ul className="group">
+        <li>
+          <button className="item" onClick={() => setAsking("reports")}>
+            <span className="what">
+              <span className="title">{t("connectionReports")}</span>
+              <span className="sub">{t("connectionReportsHelp")}</span>
+            </span>
+            <Chevron />
+          </button>
+        </li>
       </ul>
 
       <ErrorLine text={error} />
@@ -568,7 +703,30 @@ function CustomerPage(props: { customer: Customer; servers: ServerView[]; wide: 
         </li>
       </ul>
 
-      {dirty && <SaveBar lines={lines} busy={busy} onSave={save} onCancel={() => setDraft(base)} />}
+      {dirty && <SaveBar lines={lines} busy={busy} cannot={overCredit || belowUsed} onSave={save} onCancel={() => setDraft(base)} />}
+      {asking === "reports" && (
+        <Sheet title={t("connectionReports")} onClose={() => setAsking("")}>
+          <ReportsOf customer={cu} />
+        </Sheet>
+      )}
+      {asking === "owner" && (
+        <Sheet title={t("whoseCustomer")} onClose={() => setAsking("")}>
+          <ul className="group">
+            {[{ id: "", name: t("yours") }, ...props.resellers.map((r) => ({ id: r.id, name: r.name }))].map((o) => (
+              <li key={o.id || "-"}>
+                <button className="item" disabled={busy} onClick={() => change({ owner: o.id }).catch(() => {})} aria-pressed={(cu.owner ?? "") === o.id}>
+                  <span className="what">
+                    <span className="title">{o.id ? <bdi dir="ltr">{o.name}</bdi> : o.name}</span>
+                  </span>
+                  {(cu.owner ?? "") === o.id && <Icon name="check" />}
+                </button>
+              </li>
+            ))}
+          </ul>
+          <p className="hint">{t("whoseHelp")}</p>
+          <ErrorLine text={error} />
+        </Sheet>
+      )}
 
       {asking === "more" && (
         <Actions
@@ -620,6 +778,48 @@ function CustomerPage(props: { customer: Customer; servers: ServerView[]; wide: 
         </Sheet>
       )}
     </section>
+  );
+}
+
+// ReportsOf are a customer's last connections: what their app tried and
+// how it went, for helping them.
+function ReportsOf({ customer }: { customer: Customer }) {
+  const { lang, t } = useLang();
+  const errorText = useErrorText();
+  const [list, setList] = useState<CustomerReport[] | null>(null);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    api.customerReports(customer.id).then(setList, (e) => setError(errorText(e)));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [customer.id]);
+  if (error) return <ErrorLine text={error} />;
+  if (!list) return <p className="quiet">{t("loading")}</p>;
+  if (list.length === 0) return <p className="quiet">{t("noCustomerReports")}</p>;
+  return (
+    <ul className="group">
+      {list.map((r, i) => (
+        <li key={i} className="item stack">
+          <span className="sub">
+            {fmt.dayMonth(lang, new Date(r.time))} {fmt.time(lang, new Date(r.time))}
+            {t("comma")}
+            {flag(r.country)} {countryName(lang, r.country, t)}
+            {r.operator && (
+              <>
+                {t("comma")}
+                {operatorName(lang, r.operator, r.operator_name) || <bdi dir="ltr">{r.operator}</bdi>}
+              </>
+            )}
+            {r.server_name && (
+              <>
+                {t("comma")}
+                <bdi>{r.server_name}</bdi>
+              </>
+            )}
+          </span>
+          <TriesLine tries={r.tries} />
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -716,8 +916,10 @@ export function planLabel(p: Plan, t: T, lang: Lang): string {
   return `${time}${t("comma")}${quota}`;
 }
 
-function NewCustomer(props: { servers: ServerView[]; wide: boolean; onAdded: (c: Customer) => void }) {
+function NewCustomer(props: { me: Me; servers: ServerView[]; wide: boolean; onAdded: (c: Customer) => void }) {
   const { lang, t } = useLang();
+  const reseller = props.me.role === "reseller";
+  const left = reseller ? Math.max(0, (props.me.credit ?? 0) - (props.me.given ?? 0)) : Infinity;
   const errorText = useErrorText();
   const [name, setName] = useState("");
   const [plans, setPlans] = useState<Plan[] | null>(null);
@@ -812,7 +1014,7 @@ function NewCustomer(props: { servers: ServerView[]; wide: boolean; onAdded: (c:
               <Stepper
                 label={t("quotaGb")}
                 value={n.gb}
-                onChange={(v) => setN((x) => ({ ...x, gb: v === 0 ? null : v }))}
+                onChange={(v) => setN((x) => ({ ...x, gb: v === 0 || v === null ? (reseller ? (x.gb ?? 1) : null) : v }))}
                 unit={t("gb")}
                 empty={t("unlimited")}
                 more={t("oneGbMore")}
@@ -821,6 +1023,11 @@ function NewCustomer(props: { servers: ServerView[]; wide: boolean; onAdded: (c:
                 decimals={2}
               />
             </li>
+            {reseller && (
+              <li className="item">
+                <span className={n.gb !== null && n.gb * 1e9 > left ? "sub bad-ink" : "sub"}>{t("creditLeftN", { left: fmt.bytes(lang, left) })}</span>
+              </li>
+            )}
             <li className="item">
               <span className="what">
                 <span className="title">{t("days")}</span>
@@ -889,7 +1096,7 @@ function NewCustomer(props: { servers: ServerView[]; wide: boolean; onAdded: (c:
 
         <Field label={`${t("note")} (${t("optional")})`} value={note} onChange={setNote} />
         <ErrorLine text={error} />
-        <button className="primary wide" type="submit" disabled={busy || !name.trim() || servers.length === 0}>
+        <button className="primary wide" type="submit" disabled={busy || !name.trim() || servers.length === 0 || (reseller && (n.gb === null || n.gb * 1e9 > left))}>
           {busy ? t("adding") : t("makeAndLink")}
         </button>
       </form>

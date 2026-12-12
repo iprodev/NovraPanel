@@ -98,6 +98,14 @@ const paths: Record<string, ReactNode> = {
     </>
   ),
   share: <path d="M12 15V4M8 8l4-4 4 4M5 12v7a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-7" />,
+  resellers: (
+    <>
+      <path d="M4 9.5 5.5 5h13L20 9.5" />
+      <path d="M4 9.5c0 1.4 1.1 2.5 2.7 2.5s2.6-1.1 2.6-2.5c0 1.4 1.1 2.5 2.7 2.5s2.7-1.1 2.7-2.5c0 1.4 1 2.5 2.6 2.5S20 10.9 20 9.5" />
+      <path d="M5.5 12v7h13v-7M10 19v-4h4v4" />
+    </>
+  ),
+  chart: <path d="M5 19V11M10 19V6M15 19v-9M20 19V4" />,
 };
 
 export function Icon({ name, className }: { name: keyof typeof paths; className?: string }) {
@@ -557,5 +565,61 @@ export function Logo({ className }: { className?: string }) {
       <circle cx="68" cy="37" r="7.5" fill="#FFFFFF" />
       <circle cx="68" cy="37" r="5" fill="#12A5A0" />
     </svg>
+  );
+}
+
+// UsageChart is what was moved each day, the oldest on the left, as bars
+// as tall as the most moved in a day. A day tapped says what it moved;
+// none tapped, the days say it in all.
+export function UsageChart({ days, label }: { days: { day: string; bytes: number }[]; label: string }) {
+  const { lang, t } = useLang();
+  const [at, setAt] = useState<number | null>(null);
+  const most = days.reduce((m, d) => Math.max(m, d.bytes), 0);
+  const total = days.reduce((n, d) => n + d.bytes, 0);
+  if (days.length === 0 || most === 0) return <p className="quiet small chart-empty">{t("nothingUsedDays", { n: fmt.number(lang, days.length || 30) })}</p>;
+  const w = 300;
+  const h = 96;
+  const gap = 2;
+  const bar = (w - gap * (days.length - 1)) / days.length;
+  const day = (s: string) => fmt.dayMonth(lang, new Date(s + "T12:00:00Z"));
+  const shown = at === null ? null : days[at];
+  return (
+    <figure className="usage-chart">
+      <figcaption className="small">
+        {shown ? (
+          <>
+            <span className="quiet">{day(shown.day)}</span> <strong>{fmt.bytes(lang, shown.bytes)}</strong>
+          </>
+        ) : (
+          <>
+            <span className="quiet">{t("inDays", { n: fmt.number(lang, days.length) })}</span> <strong>{fmt.bytes(lang, total)}</strong>
+          </>
+        )}
+      </figcaption>
+      <svg viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" role="img" aria-label={label} style={{ direction: "ltr" }} onPointerLeave={() => setAt(null)}>
+        {days.map((d, i) => {
+          const bh = d.bytes > 0 ? Math.max(2, (d.bytes / most) * (h - 2)) : 0.8;
+          return (
+            <rect
+              key={d.day}
+              className={i === at ? "day at" : i === days.length - 1 ? "day today" : "day"}
+              x={i * (bar + gap)}
+              y={h - bh}
+              width={bar}
+              height={bh}
+              rx={1.5}
+              onPointerEnter={() => setAt(i)}
+              onClick={() => setAt(at === i ? null : i)}
+            >
+              <title>{`${day(d.day)}: ${fmt.bytes(lang, d.bytes)}`}</title>
+            </rect>
+          );
+        })}
+      </svg>
+      <div className="axis quiet small" dir="ltr">
+        <span>{day(days[0].day)}</span>
+        <span>{day(days[days.length - 1].day)}</span>
+      </div>
+    </figure>
   );
 }

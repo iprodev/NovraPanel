@@ -209,7 +209,8 @@ svg {
   background: var(--card);
   border-block-start: 1px solid var(--line);
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
 }
 
 .bottom-nav a {
@@ -861,7 +862,8 @@ button.item:not(:disabled):hover {
   display: none;
 }
 
-.chips button {
+.chips button,
+.chips a.button {
   flex-shrink: 0;
   padding: 0 14px;
   background: var(--card);
@@ -871,7 +873,8 @@ button.item:not(:disabled):hover {
   font-size: 0.88rem;
 }
 
-.chips button[aria-pressed="true"] {
+.chips button[aria-pressed="true"],
+.chips a.button[aria-pressed="true"] {
   background: var(--primary);
   border-color: var(--primary);
   color: var(--on-primary);
@@ -1632,4 +1635,93 @@ details summary {
 .logo {
   inline-size: 32px;
   block-size: 32px;
+}
+
+/* ------------------------------------------- usage, credit, reports */
+
+.chart-card {
+  padding: 14px 16px 10px;
+}
+
+.usage-chart {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.usage-chart figcaption {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  min-block-size: 1.6em;
+}
+
+.usage-chart svg {
+  display: block;
+  inline-size: 100%;
+  block-size: 96px;
+  touch-action: pan-y;
+  stroke: none;
+}
+
+.item > svg:not(.chev) {
+  inline-size: 22px;
+  block-size: 22px;
+  flex: none;
+  color: var(--on-tonal);
+}
+
+.usage-chart .day {
+  fill: var(--dashed);
+  cursor: pointer;
+}
+
+.usage-chart .day.today {
+  fill: var(--live);
+}
+
+.usage-chart .day.at {
+  fill: var(--primary);
+}
+
+.usage-chart .axis {
+  display: flex;
+  justify-content: space-between;
+}
+
+.chart-empty {
+  padding-block: 6px;
+}
+
+.credit-card .item {
+  padding-block: 14px;
+}
+
+.chips .chip-icon,
+.owner-line .chip-icon {
+  inline-size: 15px;
+  block-size: 15px;
+  flex: none;
+}
+
+.chips button .chip-icon {
+  margin-inline-end: 4px;
+}
+
+.owner-line {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-weight: 400;
+}
+
+.tries {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.tries .tag {
+  white-space: normal;
 }

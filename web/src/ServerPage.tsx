@@ -3,7 +3,7 @@
 // its version), its ways in, and its routing.
 
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { api, checkUser, type CheckView, type Customer, type ServerView, type UpdateOf, type User } from "./api";
+import { api, checkUser, type CheckView, type Customer, type ServerView, type UpdateOf, type UsageView, type User } from "./api";
 import { go, href, type Tab } from "./App";
 import * as fmt from "./format";
 import { AdoptNote } from "./Checks";
@@ -11,7 +11,7 @@ import { OnlineList } from "./Customers";
 import { MachineCard } from "./System";
 import { WaysTab } from "./Ways";
 import { RoutingTab } from "./Routing";
-import { Actions, Chevron, Confirm, ErrorLine, Field, Head, MoreIcon, Sheet, Tag, useErrorText, useLang } from "./ui";
+import { Actions, Chevron, Confirm, ErrorLine, Field, Head, Icon, MoreIcon, Sheet, Tag, UsageChart, useErrorText, useLang } from "./ui";
 
 export function ServerPage({ id, tab }: { id: string; tab: Tab }) {
   const { t } = useLang();
@@ -160,7 +160,11 @@ function StatusTab(props: { server: ServerView; users: User[] | null; customers:
   const [online, setOnline] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [usage, setUsage] = useState<UsageView | null>(null);
   const s = props.server;
+  useEffect(() => {
+    api.serverUsage(s.id).then(setUsage, () => setUsage(null));
+  }, [s.id]);
   const st = s.status;
   const mine = (props.customers ?? []).filter((c) => c.servers.includes(s.id));
   const devices = (props.users ?? []).flatMap((u) => (u.online ?? []).map((o) => ({ ...o, who: u.name })));
@@ -235,6 +239,20 @@ function StatusTab(props: { server: ServerView; users: User[] | null; customers:
             ) : null}
           </li>
         )}
+      </ul>
+      <h2 className="group-heading">{t("usageDays")}</h2>
+      <div className="group chart-card">{usage ? <UsageChart days={usage.days} label={t("usageDays")} /> : <p className="quiet small chart-empty">{t("loading")}</p>}</div>
+      <ul className="group">
+        <li>
+          <a className="item" href={href({ screen: "reports", server: s.id })}>
+            <Icon name="chart" />
+            <span className="what">
+              <span className="title">{t("reportsTitle")}</span>
+              <span className="sub">{t("reportsShort")}</span>
+            </span>
+            <Chevron />
+          </a>
+        </li>
       </ul>
       {u?.last && !u.last.ok && !u.asked && (
         <details className="note bad small">

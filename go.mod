@@ -17,7 +17,7 @@ require (
 require (
 	github.com/andybalholm/brotli v1.0.6 // indirect
 	github.com/flynn/noise v1.1.0 // indirect
-	github.com/iprodev/novracore v0.39.0
+	github.com/iprodev/novracore v0.40.0
 	github.com/klauspost/compress v1.17.4 // indirect
 	github.com/klauspost/cpuid/v2 v2.4.2 // indirect
 	github.com/klauspost/reedsolomon v1.14.2 // indirect

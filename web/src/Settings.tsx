@@ -43,9 +43,13 @@ export function Settings(props: { me: Me; lang: Lang; onLang: (l: Lang) => void;
         </li>
       </ul>
 
-      <PlansGroup />
-      <UpdatesGroup />
-      <BackupGroup />
+      {props.me.role !== "reseller" && (
+        <>
+          <PlansGroup />
+          <UpdatesGroup />
+          <BackupGroup />
+        </>
+      )}
 
       <h2 className="group-heading">{t("signInGroup")}</h2>
       <ul className="group">

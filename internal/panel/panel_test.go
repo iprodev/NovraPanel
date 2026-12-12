@@ -30,7 +30,13 @@ const testPassword = "a-good-long-password"
 // panel, and returns the line `novra-server panel` would print.
 func novraServer(t *testing.T) (line string, f *server.File) {
 	t.Helper()
-	dir := t.TempDir()
+	return novraServerIn(t, t.TempDir())
+}
+
+// novraServerIn is novraServer, with what the server keeps in dir: a
+// test may put files there first.
+func novraServerIn(t *testing.T, dir string) (line string, f *server.File) {
+	t.Helper()
 	priv, _, err := server.GenerateKey()
 	if err != nil {
 		t.Fatal(err)

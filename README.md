@@ -44,9 +44,9 @@ Encrypt, the servers, a restart, the log, an update, uninstalling.
 
 ## The page
 
-Three places, as in the Novra app: *Customers*, *Servers* and *Settings*, at
-the foot of a phone's screen and down the side of a computer's; light by day,
-the night's blue by night, as the device is set or as chosen.
+Four places: *Customers*, *Servers*, *Resellers* and *Settings*, at the foot
+of a phone's screen and down the side of a computer's; light by day, the
+night's blue by night, as the device is set or as chosen.
 
 *Customers* comes first, with who needs something done at its top: ended,
 ending soon (three days or a tenth of the quota left), then the rest, and
@@ -58,9 +58,44 @@ at once with *Save*. A new customer starts from a plan (*Settings*, *Plans*:
 1 month and 50 GB, and so on), changed the same way. On a computer the
 customers are a table, with the one opened beside it.
 
+A customer's page and a server's show what was used each day of the last 30
+days, as bars; a day tapped says what it was. The panel counts it from what
+the servers say at each count, so it begins when the panel does.
+
 A server's page has three parts: its *Status* (the machine live, its
-customers, the devices on it, its version and its update, and its users who
-are no customer yet), its *Ways*, and its *Routing*.
+customers, the devices on it, what it moved each day, its version and its
+update, and its users who are no customer yet), its *Ways*, and its
+*Routing*.
+
+*Which ways work where* (from *Servers*, or a server's *Status*): each time
+the Novra app (0.36 or later) connects to a server (novra-server 0.28 or
+later), it tells the server which of its ways it tried, which connected and
+how soon, and why the others did not, with the mobile network it is on; the
+server keeps the country it came from, never the address. The panel gathers
+them every five minutes and shows them by country, mobile network (Hamrah-e
+Aval, Irancell, …) and way, the ways that work best first, for the last day,
+7 or 30 days. A customer's page has their own last ten, for helping them.
+The app can be told not to send them.
+
+The customer's own page (the address on *Their page*, which is also their
+subscription) has the app's look: what they used and have left, until when,
+what they used each day, and three steps to get connected: install Novra,
+add the account, connect.
+
+## Resellers
+
+A reseller signs in to the same page with a name and password of their own
+and sees *Customers* and *Settings* alone, with their own customers alone.
+The owner gives each a credit of traffic (in GB) and a number of customers
+at most, and the servers they may use (every one, if none is chosen). Each
+customer a reseller adds takes their quota from the credit; what a customer
+did not use comes back when they are removed or their quota lowered, and
+what they used stays spent, as when their usage is reset. A reseller's
+customers have a quota: no limit is the owner's to give, and no plan without
+one is offered them. The owner sees every customer with whose they are,
+can narrow the list to one reseller's, and can give a customer to a reseller
+or take it back; a reseller turned off cannot sign in, and their customers
+keep working; a reseller removed leaves their customers to the owner.
 
 ## Adding a server
 
@@ -161,7 +196,7 @@ more, and then it can be updated from the page.
 ## Backup
 
 *Settings*, *Backup* downloads one file with the servers (and the keys to
-reach them) and the customers (and theirs), to keep or to move the panel to
+reach them), the customers (and theirs), the plans and the resellers, to keep or to move the panel to
 another machine, where *Restore from a file* puts it in place. Keep it like a
 password.
 
@@ -193,6 +228,8 @@ another address.
 
 - Signing in: wrong passwords from one address make it wait, longer each
   time; a sign-in lasts a week unused, and a new password ends every other.
+  A reseller reaches what is about their own customers alone; everything
+  else answers them 403.
 - Changes are JSON, from the page's own origin, with the page's header; the
   cookie is `HttpOnly`, `SameSite=Strict`, and `Secure` over HTTPS.
 - The page loads nothing from elsewhere (its typeface is in it), under a

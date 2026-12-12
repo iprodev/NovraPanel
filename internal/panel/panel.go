@@ -36,6 +36,12 @@ type Panel struct {
 	log       *slog.Logger
 	version   string
 
+	// resellMu keeps one reseller's change at a time, so that two made
+	// together do not both pass their credit.
+	resellMu sync.Mutex
+	usage    *usageBook
+	reports  *reportBook
+
 	mu      sync.Mutex
 	remotes map[string]*remoteFor
 	joins   joins
@@ -70,7 +76,17 @@ func Open(path string, web fs.FS, logger *slog.Logger) (*Panel, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Panel{config: cf, store: store, customers: customers, signIns: newSignIns(), web: web, log: logger, remotes: map[string]*remoteFor{}}, nil
+	// What was moved each day, and the reports, are for the charts and
+	// the tables alone: a file that cannot be read is begun again.
+	usage, err := openUsage(beside(path, UsageFile))
+	if err != nil {
+		logger.Warn("the usage kept cannot be read; it is counted again from now", "err", err)
+	}
+	reports, err := openReports(beside(path, ReportsFile))
+	if err != nil {
+		logger.Warn("the reports kept cannot be read; they are gathered again", "err", err)
+	}
+	return &Panel{config: cf, store: store, customers: customers, usage: usage, reports: reports, signIns: newSignIns(), web: web, log: logger, remotes: map[string]*remoteFor{}}, nil
 }
 
 // SetVersion tells the panel the version of the program it is.
@@ -139,6 +155,19 @@ func (p *Panel) Run(ctx context.Context) error {
 			}
 		}
 	}()
+	go func() {
+		// The servers' reports of how their ways did are gathered.
+		t := time.NewTicker(reportsEvery)
+		defer t.Stop()
+		for {
+			p.gatherReports(ctx)
+			select {
+			case <-ctx.Done():
+				return
+			case <-t.C:
+			}
+		}
+	}()
 	done := make(chan error, 1)
 	go func() { done <- srv.Serve(ln) }()
 	select {
@@ -149,6 +178,9 @@ func (p *Panel) Run(ctx context.Context) error {
 	sctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	srv.Shutdown(sctx)
+	if err := p.usage.save(true); err != nil {
+		p.log.Warn("usage could not be written", "err", err)
+	}
 	return nil
 }
 
@@ -157,8 +189,8 @@ func (p *Panel) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /api/login", p.login)
 	mux.HandleFunc("POST /api/logout", p.logout)
-	mux.HandleFunc("GET /api/me", p.signedIn(p.me))
-	mux.HandleFunc("POST /api/password", p.signedIn(p.password))
+	mux.HandleFunc("GET /api/me", p.anyone(p.me))
+	mux.HandleFunc("POST /api/password", p.anyone(p.password))
 	mux.HandleFunc("GET /api/servers", p.signedIn(p.listServers))
 	mux.HandleFunc("POST /api/servers", p.signedIn(p.addServer))
 	mux.HandleFunc("GET /api/servers/{id}", p.signedIn(p.serverStatus))
@@ -185,13 +217,23 @@ func (p *Panel) Handler() http.Handler {
 	mux.HandleFunc("POST /api/restore", p.signedIn(p.restore))
 	mux.HandleFunc("POST /api/join", p.signedIn(p.newJoin))
 	mux.HandleFunc("GET /api/join/{token}", p.signedIn(p.getJoin))
-	mux.HandleFunc("GET /api/customers", p.signedIn(p.listCustomers))
-	mux.HandleFunc("POST /api/customers", p.signedIn(p.addCustomer))
-	mux.HandleFunc("GET /api/customers/{id}", p.signedIn(p.getCustomer))
-	mux.HandleFunc("PATCH /api/customers/{id}", p.signedIn(p.changeCustomer))
-	mux.HandleFunc("DELETE /api/customers/{id}", p.signedIn(p.removeCustomer))
-	mux.HandleFunc("GET /api/plans", p.signedIn(p.getPlans))
+	// What a reseller may do too, on their own customers alone (anyone);
+	// everything else is the owner's alone (signedIn).
+	mux.HandleFunc("GET /api/customers", p.anyone(p.listCustomers))
+	mux.HandleFunc("POST /api/customers", p.anyone(p.addCustomer))
+	mux.HandleFunc("GET /api/customers/{id}", p.anyone(p.getCustomer))
+	mux.HandleFunc("PATCH /api/customers/{id}", p.anyone(p.changeCustomer))
+	mux.HandleFunc("DELETE /api/customers/{id}", p.anyone(p.removeCustomer))
+	mux.HandleFunc("GET /api/customers/{id}/usage", p.anyone(p.customerUsage))
+	mux.HandleFunc("GET /api/customers/{id}/reports", p.anyone(p.customerReports))
+	mux.HandleFunc("GET /api/plans", p.anyone(p.getPlans))
 	mux.HandleFunc("PUT /api/plans", p.signedIn(p.setPlans))
+	mux.HandleFunc("GET /api/resellers", p.signedIn(p.listResellers))
+	mux.HandleFunc("POST /api/resellers", p.signedIn(p.addReseller))
+	mux.HandleFunc("PATCH /api/resellers/{id}", p.signedIn(p.changeReseller))
+	mux.HandleFunc("DELETE /api/resellers/{id}", p.signedIn(p.removeReseller))
+	mux.HandleFunc("GET /api/servers/{id}/usage", p.signedIn(p.serverUsage))
+	mux.HandleFunc("GET /api/reports", p.signedIn(p.getReports))
 	mux.HandleFunc("GET /", p.page)
 	return guard(p.customersPages(p.underBase(mux)))
 }
@@ -331,19 +373,19 @@ const unbuilt = `<!doctype html><html lang="en"><meta charset="utf-8"><title>Nov
 
 // The sign-in.
 
+// signedIn lets the panel's owner alone in: a reseller is turned away.
 func (p *Panel) signedIn(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		c, err := p.config.get()
-		if err != nil {
-			fail(w, http.StatusInternalServerError, "the configuration cannot be read")
-			return
-		}
-		ck, err := r.Cookie(cookieName)
-		if err != nil || !p.signIns.check(ck.Value, c.Admin.Hash) {
+		who, ok := p.signedInAs(r)
+		if !ok {
 			fail(w, http.StatusUnauthorized, "sign in first")
 			return
 		}
-		next(w, r)
+		if who != "" {
+			fail(w, http.StatusForbidden, "only the panel's owner may do that")
+			return
+		}
+		next(w, r.WithContext(context.WithValue(r.Context(), whoKey{}, who)))
 	}
 }
 
@@ -366,19 +408,32 @@ func (p *Panel) login(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusInternalServerError, "the configuration cannot be read")
 		return
 	}
-	if !passwordOK(c.Admin, req.Name, req.Password) {
+	who, hash := "", c.Admin.Hash
+	ok := passwordOK(c.Admin, req.Name, req.Password)
+	if !ok && !strings.EqualFold(req.Name, c.Admin.Name) {
+		if rs, found := p.customers.ResellerNamed(req.Name); found && !rs.Disabled {
+			ok = passwordOK(Admin{Name: rs.Name, Hash: rs.Hash}, rs.Name, req.Password)
+			who, hash = rs.ID, rs.Hash
+		}
+	}
+	if !ok {
 		p.signIns.fail(addr)
 		p.log.Warn("a wrong name or password", "from", addr)
 		fail(w, http.StatusUnauthorized, "the name or the password is wrong")
 		return
 	}
-	token := p.signIns.succeed(addr, c.Admin.Hash)
+	token := p.signIns.succeed(addr, who, hash)
 	http.SetCookie(w, &http.Cookie{
 		Name: cookieName, Value: token, Path: p.cookiePath(), HttpOnly: true, Secure: r.TLS != nil,
 		SameSite: http.SameSiteStrictMode, MaxAge: int(sessionLife.Seconds()),
 	})
-	p.log.Info("signed in", "from", addr)
-	writeJSON(w, http.StatusOK, map[string]any{"name": c.Admin.Name, "version": p.version})
+	me, err := p.meOf(who)
+	if err != nil {
+		fail(w, http.StatusInternalServerError, "who signed in cannot be read")
+		return
+	}
+	p.log.Info("signed in", "from", addr, "role", me.Role)
+	writeJSON(w, http.StatusOK, me)
 }
 
 func (p *Panel) logout(w http.ResponseWriter, r *http.Request) {
@@ -390,8 +445,12 @@ func (p *Panel) logout(w http.ResponseWriter, r *http.Request) {
 }
 
 func (p *Panel) me(w http.ResponseWriter, r *http.Request) {
-	c, _ := p.config.get()
-	writeJSON(w, http.StatusOK, map[string]any{"name": c.Admin.Name, "version": p.version})
+	me, err := p.meOf(resellerOf(r))
+	if err != nil {
+		p.customersFailed(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, me)
 }
 
 // minPassword is how short a password may be.
@@ -411,7 +470,17 @@ func (p *Panel) password(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	c, _ := p.config.get()
-	if !passwordOK(c.Admin, c.Admin.Name, req.Old) {
+	who := resellerOf(r)
+	now := c.Admin
+	if who != "" {
+		rs, err := p.customers.Reseller(who)
+		if err != nil {
+			p.customersFailed(w, err)
+			return
+		}
+		now = Admin{Name: rs.Name, Hash: rs.Hash}
+	}
+	if !passwordOK(now, now.Name, req.Old) {
 		p.signIns.fail(addr)
 		fail(w, http.StatusForbidden, "the password now is not that")
 		return
@@ -425,13 +494,18 @@ func (p *Panel) password(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	if err := p.config.change(func(c *Config) { c.Admin.Hash = hash }); err != nil {
+	if who == "" {
+		err = p.config.change(func(c *Config) { c.Admin.Hash = hash })
+	} else {
+		_, err = p.customers.ChangeReseller(who, func(rs *Reseller) error { rs.Hash = hash; return nil })
+	}
+	if err != nil {
 		p.log.Error("the new password could not be kept", "err", err)
 		fail(w, http.StatusInternalServerError, "the new password could not be kept")
 		return
 	}
 	// This sign-in goes on under the new password; every other ends.
-	token := p.signIns.succeed(addr, hash)
+	token := p.signIns.succeed(addr, who, hash)
 	http.SetCookie(w, &http.Cookie{
 		Name: cookieName, Value: token, Path: p.cookiePath(), HttpOnly: true, Secure: r.TLS != nil,
 		SameSite: http.SameSiteStrictMode, MaxAge: int(sessionLife.Seconds()),
@@ -607,6 +681,7 @@ func (p *Panel) removeServer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p.forget(sv.ID)
+	p.usage.forget("s:" + sv.ID)
 	p.log.Info("a server was removed from the panel", "server", sv.Name)
 	w.WriteHeader(http.StatusNoContent)
 }

@@ -162,6 +162,7 @@ func (p *Panel) syncCustomers(ctx context.Context) {
 	}
 	wg.Wait()
 	now := time.Now()
+	p.countUsage(users, customers, now)
 	for _, cu := range customers {
 		for _, id := range cu.Servers {
 			if _, ok := byID[id]; !ok {
@@ -274,6 +275,8 @@ type customerView struct {
 	// the page's address to carry (#pin=) so that the app trusts it.
 	Pin  string `json:"pin,omitempty"`
 	Link string `json:"link,omitempty"`
+	// OwnerName is the name of the reseller whose customer they are.
+	OwnerName string `json:"owner_name,omitempty"`
 }
 
 type customerServer struct {
@@ -368,12 +371,107 @@ func (p *Panel) listCustomers(w http.ResponseWriter, r *http.Request) {
 		p.customersFailed(w, err)
 		return
 	}
+	who := resellerOf(r)
 	names := p.serverNames()
+	owners := p.resellerNames()
 	views := make([]customerView, 0, len(list))
 	for _, cu := range list {
-		views = append(views, p.customerView(cu, names))
+		if who != "" && cu.Owner != who {
+			continue
+		}
+		v := p.customerView(cu, names)
+		if who == "" {
+			v.OwnerName = owners[cu.Owner]
+		}
+		views = append(views, v)
 	}
 	writeJSON(w, http.StatusOK, views)
+}
+
+// resellerNames are the resellers' names, by ID.
+func (p *Panel) resellerNames() map[string]string {
+	names := map[string]string{}
+	if list, err := p.customers.Resellers(); err == nil {
+		for _, rs := range list {
+			names[rs.ID] = rs.Name
+		}
+	}
+	return names
+}
+
+// ownCustomer is the customer id, if the one who asked may see them: the
+// owner sees every customer, a reseller their own.
+func (p *Panel) ownCustomer(r *http.Request, id string) (Customer, error) {
+	cu, err := p.customers.Get(id)
+	if err != nil {
+		return Customer{}, err
+	}
+	if who := resellerOf(r); who != "" && cu.Owner != who {
+		return Customer{}, ErrNoCustomer
+	}
+	return cu, nil
+}
+
+// mayAdd checks a reseller may have one customer more with quota bytes,
+// on the servers given: past their credit or their number of customers,
+// or on a server not theirs, they may not.
+func (p *Panel) mayAdd(rs Reseller, quota int64, servers []string) error {
+	if quota <= 0 {
+		return errOverCredit{"a reseller's customer has a quota: no limit is the owner's to give"}
+	}
+	for _, id := range servers {
+		if !rs.mayUse(id) {
+			return errOverCredit{"that server is not one you may put customers on"}
+		}
+	}
+	list, err := p.customers.List()
+	if err != nil {
+		return err
+	}
+	if rs.MaxCustomers > 0 {
+		n := 0
+		for _, cu := range list {
+			if cu.Owner == rs.ID {
+				n++
+			}
+		}
+		if n >= rs.MaxCustomers {
+			return errOverCredit{fmt.Sprintf("you have the %d customers you may have", rs.MaxCustomers)}
+		}
+	}
+	if left := rs.Credit - p.given(rs, list, ""); quota > left {
+		return errOverCredit{fmt.Sprintf("that is more than is left of your credit: %s", amount(max(left, 0), false))}
+	}
+	return nil
+}
+
+// mayChange checks a reseller may make their customer was into now: a
+// quota, no less than they used, within the credit, on servers of theirs.
+func (p *Panel) mayChange(rs Reseller, was, now Customer) error {
+	for _, id := range now.Servers {
+		if !slices.Contains(was.Servers, id) && !rs.mayUse(id) {
+			return errOverCredit{"that server is not one you may put customers on"}
+		}
+	}
+	if now.Quota == was.Quota {
+		return nil
+	}
+	up, down := p.total(was)
+	used := up + down
+	if now.Quota <= 0 {
+		return errOverCredit{"a reseller's customer has a quota: no limit is the owner's to give"}
+	}
+	if now.Quota < used {
+		return errOverCredit{fmt.Sprintf("they used %s already: the quota is no less", amount(used, false))}
+	}
+	list, err := p.customers.List()
+	if err != nil {
+		return err
+	}
+	if left := rs.Credit - p.given(rs, list, was.ID); max(now.Quota, used) > left {
+		return errOverCredit{fmt.Sprintf("that is more than is left of your credit: %s", amount(max(left-max(was.Quota, used), 0), false))}
+	}
+	return nil
 }
 
 // customerRequest adds or changes a customer: what is left out stays.
@@ -389,6 +487,9 @@ type customerRequest struct {
 	Servers  *[]string `json:"servers,omitempty"`
 	Reset    bool      `json:"reset,omitempty"`
 	NewKey   bool      `json:"new_key,omitempty"`
+	// Owner gives the customer to a reseller, by ID, or back to the
+	// owner (""); the panel's owner alone may.
+	Owner *string `json:"owner,omitempty"`
 }
 
 // apply sets what the request says on cu.
@@ -458,6 +559,19 @@ func (p *Panel) addCustomer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	names := p.serverNames()
+	who := resellerOf(r)
+	var rs Reseller
+	if who != "" {
+		var err error
+		if rs, err = p.customers.Reseller(who); err != nil {
+			p.customersFailed(w, err)
+			return
+		}
+		if req.Owner != nil {
+			fail(w, http.StatusForbidden, "only the panel's owner may give a customer to a reseller")
+			return
+		}
+	}
 	var cu Customer
 	if req.Name != nil {
 		cu.Name = strings.TrimSpace(*req.Name)
@@ -466,7 +580,9 @@ func (p *Panel) addCustomer(w http.ResponseWriter, r *http.Request) {
 		all := make([]string, 0, len(names))
 		if list, err := p.store.List(); err == nil {
 			for _, sv := range list {
-				all = append(all, sv.ID)
+				if who == "" || rs.mayUse(sv.ID) {
+					all = append(all, sv.ID)
+				}
 			}
 		}
 		req.Servers = &all
@@ -474,6 +590,20 @@ func (p *Panel) addCustomer(w http.ResponseWriter, r *http.Request) {
 	if err := req.apply(&cu, names); err != nil {
 		p.customersFailed(w, err)
 		return
+	}
+	cu.Owner = who
+	if req.Owner != nil && *req.Owner != "" {
+		if _, err := p.customers.Reseller(*req.Owner); err != nil {
+			p.customersFailed(w, err)
+			return
+		}
+		cu.Owner = *req.Owner
+	}
+	if who != "" {
+		if err := p.mayAdd(rs, cu.Quota, cu.Servers); err != nil {
+			p.customersFailed(w, err)
+			return
+		}
 	}
 	// Each server is asked first whether it has a user of that name: one
 	// the panel did not make is not taken over.
@@ -497,10 +627,25 @@ func (p *Panel) addCustomer(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	cu, err := p.customers.Add(cu)
-	if err != nil {
-		p.customersFailed(w, err)
-		return
+	if who != "" {
+		// Checked again, at once with the adding: two added together do
+		// not both pass.
+		p.resellMu.Lock()
+		err := p.mayAdd(rs, cu.Quota, cu.Servers)
+		if err == nil {
+			cu, err = p.customers.Add(cu)
+		}
+		p.resellMu.Unlock()
+		if err != nil {
+			p.customersFailed(w, err)
+			return
+		}
+	} else {
+		var err error
+		if cu, err = p.customers.Add(cu); err != nil {
+			p.customersFailed(w, err)
+			return
+		}
 	}
 	p.log.Info("a customer was added", "customer", cu.Name, "servers", len(cu.Servers))
 	p.syncCustomers(r.Context())
@@ -508,7 +653,7 @@ func (p *Panel) addCustomer(w http.ResponseWriter, r *http.Request) {
 }
 
 func (p *Panel) getCustomer(w http.ResponseWriter, r *http.Request) {
-	cu, err := p.customers.Get(r.PathValue("id"))
+	cu, err := p.ownCustomer(r, r.PathValue("id"))
 	if err != nil {
 		p.customersFailed(w, err)
 		return
@@ -522,6 +667,9 @@ func (p *Panel) writeCustomer(w http.ResponseWriter, r *http.Request, cu Custome
 	v := p.customerView(cu, p.serverNames())
 	if link, err := p.customerLink(r.Context(), cu); err == nil {
 		v.Link = link
+	}
+	if resellerOf(r) == "" {
+		v.OwnerName = p.resellerNames()[cu.Owner]
 	}
 	writeJSON(w, status, v)
 }
@@ -575,11 +723,46 @@ func (p *Panel) changeCustomer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	names := p.serverNames()
-	before, err := p.customers.Get(r.PathValue("id"))
+	before, err := p.ownCustomer(r, r.PathValue("id"))
 	if err != nil {
 		p.customersFailed(w, err)
 		return
 	}
+	who := resellerOf(r)
+	if req.Owner != nil {
+		if who != "" {
+			fail(w, http.StatusForbidden, "only the panel's owner may give a customer to a reseller")
+			return
+		}
+		if *req.Owner != "" {
+			if _, err := p.customers.Reseller(*req.Owner); err != nil {
+				p.customersFailed(w, err)
+				return
+			}
+		}
+	}
+	if who != "" {
+		rs, err := p.customers.Reseller(who)
+		if err != nil {
+			p.customersFailed(w, err)
+			return
+		}
+		next := before
+		next.Servers = slices.Clone(before.Servers)
+		if err := req.apply(&next, names); err != nil {
+			p.customersFailed(w, err)
+			return
+		}
+		// One reseller's change at a time, so that two together do not
+		// both pass.
+		p.resellMu.Lock()
+		defer p.resellMu.Unlock()
+		if err := p.mayChange(rs, before, next); err != nil {
+			p.customersFailed(w, err)
+			return
+		}
+	}
+	upBefore, downBefore := p.total(before)
 	if req.Servers != nil {
 		// Servers newly given: none may have a user of that name.
 		for _, id := range *req.Servers {
@@ -622,6 +805,9 @@ func (p *Panel) changeCustomer(w http.ResponseWriter, r *http.Request) {
 		if req.Reset {
 			cu.Before = 0
 		}
+		if req.Owner != nil {
+			cu.Owner = *req.Owner
+		}
 		if req.NewKey {
 			// A link given away is usually given away with its page:
 			// both change.
@@ -643,6 +829,10 @@ func (p *Panel) changeCustomer(w http.ResponseWriter, r *http.Request) {
 			cancel()
 		}
 		p.sync.forget(cu.ID, id)
+	}
+	if req.Reset {
+		// What they used is spent of their reseller's credit.
+		p.spend(cu.Owner, upBefore+downBefore)
 	}
 	if req.Reset || req.NewKey {
 		body := map[string]any{"reset": true}
@@ -668,7 +858,7 @@ func (p *Panel) changeCustomer(w http.ResponseWriter, r *http.Request) {
 }
 
 func (p *Panel) removeCustomer(w http.ResponseWriter, r *http.Request) {
-	cu, err := p.customers.Get(r.PathValue("id"))
+	cu, err := p.ownCustomer(r, r.PathValue("id"))
 	if err != nil {
 		p.customersFailed(w, err)
 		return
@@ -687,19 +877,27 @@ func (p *Panel) removeCustomer(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	up, down := p.total(cu)
 	if err := p.customers.Remove(cu.ID); err != nil {
 		p.customersFailed(w, err)
 		return
 	}
+	// What they used stays spent of their reseller's credit; the rest of
+	// their quota comes back.
+	p.spend(cu.Owner, up+down)
+	p.usage.forget("c:" + cu.ID)
 	p.log.Info("a customer was removed", "customer", cu.Name)
 	w.WriteHeader(http.StatusNoContent)
 }
 
 func (p *Panel) customersFailed(w http.ResponseWriter, err error) {
 	var bad badName
+	var over errOverCredit
 	switch {
-	case errors.Is(err, ErrNoCustomer):
+	case errors.Is(err, ErrNoCustomer), errors.Is(err, ErrNoReseller):
 		fail(w, http.StatusNotFound, err.Error())
+	case errors.As(err, &over):
+		fail(w, http.StatusForbidden, err.Error())
 	case errors.Is(err, ErrSameCustomer):
 		fail(w, http.StatusConflict, err.Error())
 	case errors.As(err, &bad):

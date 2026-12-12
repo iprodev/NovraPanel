@@ -100,6 +100,18 @@ export function Servers() {
               );
             })}
           </ul>
+          <ul className="group">
+            <li>
+              <a className="item" href={href({ screen: "reports" })}>
+                <Icon name="chart" />
+                <span className="what">
+                  <span className="title">{t("reportsTitle")}</span>
+                  <span className="sub">{t("reportsShort")}</span>
+                </span>
+                <Chevron />
+              </a>
+            </li>
+          </ul>
           {newer.length > 0 && (
             <a className="note" href={href({ screen: "settings" })} style={{ flexDirection: "row", alignItems: "center" }}>
               <Icon name="up" />

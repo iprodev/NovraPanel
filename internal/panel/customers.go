@@ -47,6 +47,9 @@ type Customer struct {
 	Added time.Time `json:"added"`
 	// Before is what they used on servers they are no longer on.
 	Before int64 `json:"before,omitempty"`
+	// Owner is the reseller whose customer they are; "" the panel
+	// owner's.
+	Owner string `json:"owner,omitempty"`
 }
 
 // ErrNoCustomer is a customer the panel does not have.
@@ -77,6 +80,9 @@ type customersFile struct {
 	// Plans are what new customers start with; none (nil), the default
 	// ones.
 	Plans []Plan `json:"plans,omitempty"`
+	// Resellers sign in with their own names and keep customers of
+	// their own.
+	Resellers []Reseller `json:"resellers,omitempty"`
 }
 
 // OpenCustomers opens the file of customers at path; a file that is not

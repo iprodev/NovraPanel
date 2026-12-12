@@ -63,7 +63,19 @@ func (p *Panel) restore(w http.ResponseWriter, r *http.Request) {
 		}
 		ids[sv.ID] = true
 	}
+	resellers := map[string]bool{}
+	for _, rs := range b.Customers.Resellers {
+		if rs.ID == "" || rs.Name == "" || rs.Hash == "" || resellers[rs.ID] || rs.Credit < 0 {
+			fail(w, http.StatusBadRequest, "the backup's resellers are not whole")
+			return
+		}
+		resellers[rs.ID] = true
+	}
 	for _, cu := range b.Customers.Customers {
+		if cu.Owner != "" && !resellers[cu.Owner] {
+			fail(w, http.StatusBadRequest, "a customer in the backup is a reseller's it does not have")
+			return
+		}
 		if cu.ID == "" || cu.Name == "" || len(cu.Key) != 64 || cu.Token == "" {
 			fail(w, http.StatusBadRequest, "the backup's customers are not whole")
 			return
