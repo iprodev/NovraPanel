@@ -547,9 +547,31 @@ another address.
 - A customer's page shows that one customer alone, to whoever has its
   address (a long random one); give a customer a new link and it changes.
 
+## Licence key
+
+A panel works free and unlimited for 14 days. Then it needs a licence from
+[novragate.com](https://novragate.com), bought once for a number of servers,
+with updates for good.
+
+- *Settings*, *Licence* shows the trial's days left or the licence, takes the
+  key (`NOVRA-XXXXX-XXXXX-XXXXX-XXXXX`, in your account at novragate.com) and
+  takes it off again, to move the licence to another panel. A licence can move
+  twice in 30 days.
+- The panel asks novragate.com once a day. If it cannot reach it, it goes on
+  for 7 days from the last answer.
+- When the trial is over and there is no licence, or the 7 days are past, the
+  panel is locked: only signing in, putting in a key and downloading a backup
+  are left. Customers' pages and subscription links answer that the service
+  is paused; the servers themselves keep running.
+- With a licence, adding a server past its number is refused.
+
 ## Licence
 
-The source of NovraPanel is not published; this repository holds its
-releases and its installer. Versions up to v0.29.1 were published under
-AGPL-3.0-or-later. The typeface, Vazirmatn, is under the SIL Open Font
-License 1.1.
+NovraPanel is not open source, and its source is not published; this
+repository holds its releases and its installer. They are used under the
+[licence agreement](https://novragate.com/en/terms): a 14-day free trial,
+then a licence from [novragate.com](https://novragate.com/en). Copyright (c)
+2026 Hemin Chawroka Yekshava, all rights reserved. Versions up to v0.29.2
+were published under AGPL-3.0-or-later. The licences of the third-party
+software in it, the typeface Vazirmatn (SIL Open Font License 1.1) among
+it, are printed by `novra-panel notices`.

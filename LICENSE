@@ -1,0 +1,49 @@
+NovraPanel
+Copyright (c) 2026 Hemin Chawroka Yekshava. All rights reserved.
+
+NovraPanel, its source code and the programs built from it are the property
+of Hemin Chawroka Yekshava (the copyright holder). NovraPanel is not open
+source software.
+
+1. The source code
+
+   The source code is confidential. No part of it may be copied, modified,
+   published, distributed, sublicensed or sold, and no work may be derived
+   from it, without the copyright holder's written permission.
+
+2. The released programs
+
+   The programs the copyright holder publishes at
+   https://github.com/iprodev/NovraPanel may be installed and used only under
+   the NovraPanel licence agreement at https://novragate.com/en/terms
+   (in Persian at https://novragate.com/fa/terms), which covers the free
+   trial, the paid licences, what is not allowed, and warranty and
+   liability.
+
+3. Earlier versions
+
+   Versions up to and including v0.29.2 were published under the GNU Affero
+   General Public License, version 3 or later. Copies of those versions
+   received under that licence stay under it. Every later version is under
+   this licence alone.
+
+4. Novra's core
+
+   NovraPanel contains Novra's core (github.com/iprodev/novracore), which is
+   published under the GNU Affero General Public License. The copyright
+   holder of the core is also the copyright holder of NovraPanel and
+   includes it in NovraPanel under this licence.
+
+5. Third-party software
+
+   NovraPanel contains third-party software that stays under its own
+   licence. Those licences are given in full by the command
+   `novra-panel notices`, and in cmd/novra-panel/notices.txt in the source.
+   Nothing in this licence limits what they allow.
+
+6. No warranty
+
+   Apart from what the licence agreement says, NovraPanel is provided "as
+   is", without warranty of any kind, and the copyright holder is not liable
+   for any claim or damage arising from it, except where the law does not
+   allow this to be limited.

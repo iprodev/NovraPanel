@@ -1,5 +1,5 @@
 #!/bin/sh
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: LicenseRef-NovraPanel
 #
 # Installs NovraPanel as a service on a Linux machine, under systemd or
 # OpenRC (Alpine), with its configuration and the one who signs in, and
