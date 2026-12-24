@@ -107,14 +107,14 @@ be copied all at once, or saved as a table (CSV).
 
 *Choose* picks customers in the list to change together, as 3x-ui does to
 many clients: days or gigabytes more, on or off, their usage from nothing,
-a tag added or taken away, or removed; each is changed as a change of one
-would change them, a reseller's credit and limits kept. Those ended can be
-removed all at once. Customers carry tags (`vip`, `tehran`) the list is
-narrowed by, as it is by their end: within 3, 7 or 30 days, or between two
-days. A customer's page says when they were last online and when their
-subscription was last fetched, and by what app and version (the Novra app
-says it); a device of theirs can be turned away on every server from the
-list of those online, and let in again.
+put on a server or taken off one, a tag added or taken away, or removed;
+each is changed as a change of one would change them, a reseller's credit
+and limits kept. Those ended can be removed all at once. Customers carry
+tags (`vip`, `tehran`) the list is narrowed by, as it is by their end:
+within 3, 7 or 30 days, or between two days. A customer's page says when
+they were last online and when their subscription was last fetched, and by
+what app and version (the Novra app says it); a device of theirs can be
+turned away on every server from the list of those online, and let in again.
 
 A customer's days may begin at their first connection (*Days begin at the
 first connection*, for customers handed out later): the panel gives them
@@ -462,6 +462,13 @@ quota, one end and one number of devices, and what they use on all their
 servers is counted together: on each server they may use what they have used
 there and what is left of the whole, checked every 30 seconds. A customer
 taken off a server keeps what they used there.
+
+A new customer is put on every server there is, or on those chosen. A server
+added later does not reach the customers there already by itself: *Turn on
+for every customer*, on its page, puts them all on it at once (offered at
+the page's top while no one is on it). Their volume, end and other servers
+stay as they are, those turned off stay off, and a customer whose reseller
+may not use the server is left as they are, and said.
 
 Each customer has their own page, at an address of its own outside the
 panel's secret path (shown on their sheet): their use, what is left, their end,
