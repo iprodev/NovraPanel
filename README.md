@@ -401,6 +401,19 @@ those apps on, the reports also say, for each way, how long each step of
 connecting took (the name looked up, the connection, the handshake, ready)
 and, of the tries that failed, after which step they stopped.
 
+A way through a CDN (over a WebSocket) has two forms for a network that stops
+connections by the name they show (NovraServer v0.61.0 or newer, apps on core
+v0.83.0): *Behind another name*, where the network sees a known site's name
+first, in a message that does not reach the server (from Android and Linux), and
+*With an urgent byte in the name*. An app tries them only where a connection that
+showed its own name was cut, or stopped after its first packets, and keeps what
+gets through on each network. *Settings › Ways through a CDN* says with what: the
+names that are shown, clean addresses of the CDN, how far the other name goes,
+and which forms are used, in what order; for everyone, and for a mobile network,
+a provider or a country alone. Every server has it at once, and the apps as they
+next connect, or fetch their subscription. What a user sets in their own app goes
+before it, and it turns no way on or off that a user turned.
+
 With NovraServer v0.49.0 or newer, *Cover sites*, at the top of a server's
 ways, are what whoever reaches its TLS, CDN or XHTTP ways without a key (a
 browser, a filter's scanner) sees: other web sites, up to 20, fetched by the
