@@ -389,7 +389,10 @@ With NovraServer v0.39.0 or newer, an XHTTP way over TLS can offer HTTP/3
 as well (*Over HTTP/3 as well*, when it is added or in its settings): QUIC
 on the same port over UDP, which is to be opened too. The panel names an
 XHTTP way by the HTTP it is reached over, as the app does: XHTTP (HTTP/2),
-XHTTP (HTTP/2 + HTTP/3), and XHTTP (HTTP) for the one without TLS.
+XHTTP (HTTP/2 + HTTP/3), and XHTTP (HTTP) for the one without TLS. Over HTTP/3
+links give it twice (NovraServer v0.62.0 or newer, apps on core v0.84.0): with
+STUN first, as a call begins, for a filter that stops what begins as QUIC, and
+without; the reports have a row for each.
 
 A QUIC way can send something first to each port before QUIC (NovraServer
 v0.50.0 or newer, apps on core v0.66.0): nothing, a STUN request as a video
@@ -401,9 +404,10 @@ those apps on, the reports also say, for each way, how long each step of
 connecting took (the name looked up, the connection, the handshake, ready)
 and, of the tries that failed, after which step they stopped.
 
-A way through a CDN (over a WebSocket) has two forms for a network that stops
+A way through a CDN has two forms for a network that stops
 connections by the name they show (NovraServer v0.61.0 or newer, apps on core
-v0.83.0): *Behind another name*, where the network sees a known site's name
+v0.83.0; an XHTTP way through a CDN, over HTTP/2, from v0.62.0 and v0.84.0 on):
+*Behind another name*, where the network sees a known site's name
 first, in a message that does not reach the server (from Android and Linux), and
 *With an urgent byte in the name*. An app tries them only where a connection that
 showed its own name was cut, or stopped after its first packets, and keeps what
@@ -413,6 +417,10 @@ and which forms are used, in what order; for everyone, and for a mobile network,
 a provider or a country alone. Every server has it at once, and the apps as they
 next connect, or fetch their subscription. What a user sets in their own app goes
 before it, and it turns no way on or off that a user turned.
+*Which ways work where* says, under *Behind another name*, which names were
+shown on each network and how often each got through, was cut or stopped, or had
+no answer (NovraServer v0.62.0 or newer, apps on core v0.84.0): the names to
+give that network here.
 
 With NovraServer v0.49.0 or newer, *Cover sites*, at the top of a server's
 ways, are what whoever reaches its TLS, CDN or XHTTP ways without a key (a
