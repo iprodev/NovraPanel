@@ -409,10 +409,15 @@ connections by the name they show (NovraServer v0.61.0 or newer, apps on core
 v0.83.0; an XHTTP way through a CDN, over HTTP/2, from v0.62.0 and v0.84.0 on):
 *Behind another name*, where the network sees a known site's name
 first, in a message that does not reach the server (from Android and Linux), and
-*With an urgent byte in the name*. An app tries them only where a connection that
+*With an urgent byte in the name*; and from NovraServer v0.64.0 and core v0.86.0 on
+three more, the first message in two pieces. An app tries them only where a
+connection that
 showed its own name was cut, or stopped after its first packets, and keeps what
-gets through on each network. *Settings › Ways through a CDN* says with what: the
-names that are shown, clean addresses of the CDN, how far the other name goes,
+gets through on each network. A TLS way, and an XHTTP way straight to the server,
+have the same from NovraServer v0.65.0 and core v0.87.0 on; one that has no name,
+those that are not about it. *Settings › CDN and TLS ways* says with what: the
+names that are shown, clean addresses of the CDN, how far the other name goes to
+the CDN (to the server itself the app measures it),
 and which forms are used, in what order; for everyone, and for a mobile network,
 a provider or a country alone. Every server has it at once, and the apps as they
 next connect, or fetch their subscription. What a user sets in their own app goes
