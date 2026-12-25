@@ -551,9 +551,10 @@ novra-panel uninstall [-purge] [-yes]
 
 The configuration is `/etc/novra-panel/config.json`: where the page answers,
 its secret path (`base_path`), its certificate (`panel.crt`, `panel.key`, or
-one from Let's Encrypt in `certs/`, read again as it is renewed), the one who
-signs in (a bcrypt hash of the password), and the file the servers are kept
-in (`servers.json`); the customers, resellers, plans and what was used
+one from Let's Encrypt in `certs/`, read again as it is renewed, and removed
+once the page is served with another), the one who signs in (a bcrypt hash of
+the password), and the file the servers are kept in (`servers.json`); the
+customers, resellers, plans and what was used
 each day are in a database beside it, `panel.db` (SQLite), in which each
 change writes what changed alone. A panel that kept them in
 `customers.json` and `usage.json` moves them in when it first starts, and
@@ -568,6 +569,11 @@ another address.
   time; a sign-in lasts a week unused, and a new password ends every other.
   A reseller reaches what is about their own customers alone; everything
   else answers them 403.
+- Behind Cloudflare, an address is the visitor's own, as Cloudflare says it
+  (`CF-Connecting-IP`, believed from Cloudflare's addresses alone): one
+  visitor's wrong passwords make no one else wait. Fail2ban works in the
+  machine's firewall, so it does not stop who comes through Cloudflare; it
+  never bans Cloudflare itself.
 - Changes are JSON, from the page's own origin, with the page's header; the
   cookie is `HttpOnly`, `SameSite=Strict`, and `Secure` over HTTPS.
 - The page loads nothing from elsewhere (its typeface is in it), under a
