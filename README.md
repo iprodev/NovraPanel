@@ -4,8 +4,8 @@
 
 A web page from which the users of several [Novra](https://github.com/iprodev/Novra)
 servers are managed: whether each server answers, its figures, and its users,
-who are added (their link and its QR code at once), given more days or
-another quota, turned off and on, given a new link, and removed; and each
+who are added (their links and QR codes at once), given more days or
+another quota, turned off and on, given new links, and removed; and each
 server's routing, which sites go through a proxy (LightWarp's WARP pool, say),
 which nowhere, and which directly; and each server's ways in, added, moved
 to another port, turned off and on, put in the order the apps try them (dragged by their dots), and taken away, which the server takes at
@@ -87,8 +87,9 @@ night's blue by night, as the device is set or as chosen.
 *Customers* comes first, with who needs something done at its top: ended,
 ending soon (three days or a tenth of the quota left), then the rest, and
 those turned off; it can be searched and narrowed to those. A customer's page
-starts with their link and its QR code (tapped, it opens large, to be
-scanned from the screen or saved as a picture), then their quota, days left and
+starts with their subscription and its QR code (tapped, it opens large, to be
+scanned from the screen or saved as a picture), then each of their servers with a
+link and a QR code of its own, then their quota, days left and
 devices at once, each changed with + and − one gigabyte, day or device at a
 time (held down, faster), or typed; what changed is said at the foot and kept
 at once with *Save*. A new customer starts from a plan (*Settings*, *Plans*:
@@ -327,7 +328,8 @@ customers and change them from it, with the page's rules: `/status`,
 `/find NAME`, `/days NAME N`, `/gb NAME N`, `/on NAME`, `/off NAME`,
 `/new NAME GB DAYS`, `/link NAME`. Customers link their Telegram from their
 own page (*Follow your account in Telegram*) and ask it what is left
-(`/usage`) and for their link (`/link`), and are told when their time or
+(`/usage`) and for their links (`/link`, one for each server, copied by a
+tap on it), and are told when their time or
 volume nears its end; the owner can turn that off.
 
 ## Adding a server
@@ -374,7 +376,10 @@ on, its port, its settings, and taking it away. *Add a way* puts a new one (TLS,
 CDN's, DNS) on a free port, or on the one you give; a way's port is changed,
 or it is turned off and on, or taken away, and the server takes it at once,
 with no restart. Each change is in the users' links: give them theirs again
-from their pages. Open each way's port on the server.
+from their pages. Open each way's port on the server. An SSH way's says too how
+many connections of bots that guess its password were turned away in the last
+24 hours, and to how many addresses it is closed now (NovraServer v0.67.0 or
+newer).
 
 With NovraServer v0.26.0 or newer, a way's settings change any of them
 (where clients reach it, its names, path, mode, target, decoy, fingerprint,
@@ -474,7 +479,7 @@ sheet says which Cloudflare needs. The panel's own certificate can be files
 on its machine by their paths as well.
 
 *Customers* are the people you sell to, each on one server or several. A
-customer has one link that holds every way of every server they are on, one
+customer has a link to each server they are on, which holds its ways, one
 quota, one end and one number of devices, and what they use on all their
 servers is counted together: on each server they may use what they have used
 there and what is left of the whole, checked every 30 seconds. A customer
@@ -489,13 +494,23 @@ may not use the server is left as they are, and said.
 
 Each customer has their own page, at an address of its own outside the
 panel's secret path (shown on their sheet): their use, what is left, their end,
-their devices, their link and its QR code, in their language. The same
-address put in the Novra app is a subscription: the app fetches the link from
+their devices, the address as a QR code, and for each of their servers its
+name, its link, to copy or to add to the app, and its QR code, in their
+language. It adds to the Novra app in two ways: the subscription, with all
+the servers, or the link of one of them. The
+address put in the Novra app is a subscription: the app fetches the links from
 it again, so changes to the servers reach it with nothing to send. It gives
 the app a link for each of the customer's servers, named as the panel names
 the server, which the app shows together, as a group with the customer's
-name, so that one can be chosen, or the best found by pinging them. The one
-link with all of them is on the customer's page, for adding by hand.
+name, so that one can be chosen, or the best found by pinging them.
+
+A link that is copied or scanned, here, in the panel or from the bot, is a
+short one: the same ways in about half the characters, so that its QR code is
+read easily. Apps before v0.79.0 cannot read it; the subscription and the
+page's buttons that add to the app give links that every app reads. The one link of
+all a customer's servers, which panels before v0.46.0 gave, goes on working in
+the apps that have it, and is given no more.
+
 *Settings*, *Subscriptions* names the group (the customer's name unless
 said), says how often apps fetch it again (every 6 hours unless said), and
 whether apps and customers' pages show the volume left and the days left
