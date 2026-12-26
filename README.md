@@ -389,10 +389,12 @@ With NovraServer v0.39.0 or newer, an XHTTP way over TLS can offer HTTP/3
 as well (*Over HTTP/3 as well*, when it is added or in its settings): QUIC
 on the same port over UDP, which is to be opened too. The panel names an
 XHTTP way by the HTTP it is reached over, as the app does: XHTTP (HTTP/2),
-XHTTP (HTTP/2 + HTTP/3), and XHTTP (HTTP) for the one without TLS. Over HTTP/3
-links give it twice (NovraServer v0.62.0 or newer, apps on core v0.84.0): with
-STUN first, as a call begins, for a filter that stops what begins as QUIC, and
-without; the reports have a row for each.
+XHTTP (HTTP/2 + HTTP/3), and XHTTP (HTTP) for the one without TLS. Under *Over
+HTTP/3 as well* you choose what is sent first there, as for a QUIC way below:
+nothing, a STUN request or a DNS query (NovraServer v0.66.0 or newer; apps on core
+v0.84.0 know STUN there, on v0.88.0 DNS). Each one chosen goes in the link as a way
+of its own, at least one is, and the reports have a row for each; what you leave as
+it was is STUN and nothing.
 
 A QUIC way can send something first to each port before QUIC (NovraServer
 v0.50.0 or newer, apps on core v0.66.0): nothing, a STUN request as a video
@@ -426,6 +428,16 @@ before it, and it turns no way on or off that a user turned.
 shown on each network and how often each got through, was cut or stopped, or had
 no answer (NovraServer v0.62.0 or newer, apps on core v0.84.0): the names to
 give that network here.
+
+A DNS way asks the server itself too, on port 53 over UDP and TCP, beside the
+resolvers (NovraServer v0.66.0 or newer, apps on core v0.88.0): it stays where the
+resolvers are closed or ban, and is many times as fast where that port is open. The
+links say where the server is; nothing is to be done for it, but with a server that is
+reached through a CDN alone it is off, so that its address is not given away. *Ask the
+server itself too*, in the way's settings, turns it on or off. The queries do not go
+under your domain but under names of well-known sites, which are in *Settings › CDN and
+TLS ways*, for everyone or for one network; and the reports have a row of its own for it,
+*straight to the server*, which says on which networks it is open.
 
 With NovraServer v0.49.0 or newer, *Cover sites*, at the top of a server's
 ways, are what whoever reaches its TLS, CDN or XHTTP ways without a key (a
