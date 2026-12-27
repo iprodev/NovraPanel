@@ -205,7 +205,8 @@ and its signature), so that the page installs it from the panel itself
 where GitHub is blocked.
 
 A server's *Routing* has ready-made rules (ads, Iran's sites, malware and
-phishing, AI sites and Netflix through LightWarp), a tester that says where
+phishing, AI sites and Netflix through LightWarp), balancers with the
+observatory that tells them how the proxies do, a tester that says where
 a site goes and by which rule, and *Copy this routing to other servers*.
 Its lists of sites and addresses (`geosite:`, `geoip:`, `ext:`) are
 Novra's own, Iran's from Chocolate4U (github.com/Chocolate4U/Iran-v2ray-rules)
@@ -527,8 +528,16 @@ or HTTP, each with one address or several used in turn; its rules, which
 send sites (a domain and the names under it, or a list such as
 `geosite:netflix`), addresses (or `geoip:ir`), ports or a network to a proxy,
 directly, or nowhere, the first that fits deciding; and where everything
-else goes. That is the simple routing; the advanced is the routing itself, as
-JSON. Either is saved whole, the server checks it, and takes it at once.
+else goes. From NovraServer v0.71.0 on, a rule asks also what an Xray rule can:
+which customers, by which way in, from which addresses, with which HTTP
+headers; it can have a name, which the server's log says when the rule fits,
+and a webhook that is told of it. *Balancers* choose a proxy for each
+connection: at random, in turn, the one that answers soonest, or the
+steadiest; *Proxy checks (Observatory)* tries the proxies all the time for them, plain or in
+bursts, and the page shows which answers, in how long, and which does not.
+That is the simple routing; the advanced is the routing itself, as
+JSON, and takes the routing of an Xray configuration as it is, but for its
+outbounds. Either is saved whole, the server checks it, and takes it at once.
 
 ## Trying the ways
 
