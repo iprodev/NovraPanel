@@ -412,6 +412,15 @@ those apps on, the reports also say, for each way, how long each step of
 connecting took (the name looked up, the connection, the handshake, ready)
 and, of the tries that failed, after which step they stopped.
 
+What goes first there can also be written by you, as text (NovraServer v0.73.0 or
+newer, apps on core v0.98.0): *Settings › First packets over UDP*, for everyone, or for a
+mobile network, a provider or a country alone. The language is that of Xray (noise of
+type `exp`) and AmneziaWG (`I1` to `I5`), such as `<b 0d0a0d0a><t><r 24>`, and what is wrong
+in a text is said as it is typed. Every server has it at once and the apps as they next
+connect; they try it by themselves on the QUIC ways and on XHTTP over HTTP/3, after the
+other ways, and the reports say by its name whether each was answered. On a network that
+nothing is written for, these ways are not there. A user can write their own in the app.
+
 A way through a CDN has two forms for a network that stops
 connections by the name they show (NovraServer v0.61.0 or newer, apps on core
 v0.83.0; an XHTTP way through a CDN, over HTTP/2, from v0.62.0 and v0.84.0 on):
