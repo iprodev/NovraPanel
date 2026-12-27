@@ -230,6 +230,54 @@ the Novra app and the customer's page show (Support-Url and Announce, as
 other apps read them too), the panel's and each reseller's own; and how
 often one address may open customers' pages and subscriptions a minute.
 
+## Admins
+
+The one who set the panel up is its *super admin* (`owner` in the API, and
+*the owner* on this page): they may do everything. Others can be let in as
+admins (*Settings*, *Admins*), each with a name and password of their own, who
+do on every server and with every customer what the super admin turned on for
+them, and nothing else. A new admin may do nothing. A reseller is another
+thing: they have customers and a credit of their own, and see nothing of the
+rest.
+
+| Turned on | They may |
+|---|---|
+| `customers.view` | see the customers: the list, their links, use and reports, and the history of each |
+| `customers.edit` | add customers and change them, one or many together: renew, turn on and off, reset their use, give a new link, put them on servers |
+| `customers.delete` | remove customers, one or many together |
+| `resellers.view` | see the resellers, with their credit, limits and number of customers |
+| `resellers.edit` | add resellers, change and remove them, and give a customer to one; it comes with all of the customers' |
+| `servers.view` | see the servers: how each is, its ways, its routing, the reports; and try the ways |
+| `servers.logs` | read the logs of the servers and of the panel, and set their level. **Customers' names are in the logs** |
+| `servers.edit` | change ways, routing, limits, the ways' certificates and the CDN's settings; restart a server and bring it up to date. **They can change where every customer's internet goes** |
+| `servers.add` | add servers and remove them, and give one its new line; it comes with `servers.edit` |
+| `settings` | change the plans, and the subscriptions' settings |
+| `history` | see everyone's changes; without it, only their own |
+
+Who may change a thing may see it too. Someone who answers customers needs the
+first three; someone who looks after the machines, `servers.view`,
+`servers.logs` and `servers.edit`; someone who is to see everything and change
+nothing, those that end in `view`, and `history`.
+
+The page shows an admin what is theirs, but it is the panel that holds them to
+it, on the page, through the API, over MCP and in Telegram alike: what they may
+not do is answered with 403 and the permission it wants (`needs`). A permission
+turned on or off holds from their very next request, and they stay signed in.
+Passwords of proxies, credentials of relays and the addresses of webhooks are
+shown only to those who may change servers, and to no token but one for
+everything; others read `(hidden)` there.
+
+An admin turned off is out at once: of the page, their tokens, MCP and the bot.
+Removing one takes their tokens and Telegram away too, and leaves what they did
+in the history. The super admin gives an admin who forgot theirs a new
+password, or turns their second step off, on that admin's page; a super admin
+who forgot their own runs `novra-panel password` on the panel's machine.
+
+Always the super admin's alone: the admins, the licence key, backups and
+putting one back, the panel's own certificate, bringing the panel itself up to
+date, the Telegram bot, and tokens that may do everything. There is one super
+admin, and at most 50 admins.
+
 ## Resellers
 
 A reseller signs in to the same page with a name and password of their own
@@ -251,28 +299,32 @@ customer given to a reseller counts against their credit at once.
 Every change made on the panel is kept: when, by whom, and from what to
 what: customers added, changed, reset, given a new link or removed,
 resellers, servers, ways, routing, plans, passwords and restores
-(*Settings*, *History*; a customer's and a reseller's own on their page).
-The owner sees all of it; a reseller, what they did and what was done to
-their customers.
+(*Settings*, *History*; a customer's, a reseller's and an admin's own on their
+page). The owner sees all of it, and an admin who may (`history`); another
+admin, what they did; a reseller, what they did and what was done to their
+customers.
 
 ## Signing in
 
-The owner and each reseller can add a second step to their sign-in: the
-6-digit code of an authenticator app (Google Authenticator, Aegis, 2FAS).
-`novra-panel password` on the panel's machine sets a new password and turns
-the owner's off, for one who lost their phone; the owner turns a
-reseller's off from their page.
+The owner, each admin and each reseller can add a second step to their
+sign-in: the 6-digit code of an authenticator app (Google Authenticator, Aegis,
+2FAS). `novra-panel password` on the panel's machine sets a new password and
+turns the owner's off, for one who lost their phone; the owner turns an
+admin's or a reseller's off from their page. To move it to another phone, or
+turn it off, a code of the app it is on now is asked for.
 
 Programs (a shop, a bot, a dashboard) use the API with a token
 (`Authorization: Bearer npt_…`, *Settings*, *API tokens*), shown once when
 made; the panel keeps only its hash. The owner's tokens act as the owner,
-within their scope: read, customers, or all (all but tokens, passwords and
-the second step). Each reseller makes their own, up to five, read or
-customers: a reseller's token acts as that reseller, sees their customers
-alone, and is held to their credit, number of customers, servers, devices
-and days. The owner sees every reseller's tokens and can take any away; a
-reseller's stop while they are turned off and go when they are removed.
-The history says which token made a change. A sale by a shop or bot:
+within their scope: read, customers, or all (all but the admins, tokens,
+passwords and the second step). Each admin and each reseller makes their own,
+up to five, read or customers. An admin's token acts as that admin, and may never do more
+than they may at that moment; a reseller's acts as that reseller, sees their
+customers alone, and is held to their credit, number of customers, servers,
+devices and days. The owner sees every one's tokens and can take any away;
+those of an admin or a reseller stop while they are turned off and go when
+they are removed. The history says which token made a change. A sale by a shop
+or bot:
 
 ```sh
 curl -H "Authorization: Bearer npt_…" -H "Content-Type: application/json" \
@@ -297,8 +349,8 @@ address without the token, as a server of the HTTP kind, and the header
 `Authorization: Bearer npt_…`.
 
 The AI can do what the token may, through the panel's own API, so the
-token's scope and a reseller's limits hold and the history names the
-token. Its tools: `overview`; `list_servers`, `server_details`,
+token's scope, an admin's permissions and a reseller's limits hold and the
+history names the token. Its tools: `overview`; `list_servers`, `server_details`,
 `diagnose_server` (what is wrong with a server: not answering and why, what
 needs attention, ways not serving or failing their check, the newest
 warnings in its log and the panel's), `server_logs`, `panel_logs` (by level
@@ -307,25 +359,26 @@ and text; addresses hidden unless asked), `set_log_level`,
 `customer_details`, `add_customer`, `change_customer`, `remove_customer`;
 `list_resellers`, `history`; and `api_routes` with `call_api`, which reach
 any part of the API (ways, routing, limits, restart, update, plans,
-settings). A token that may only read gets the tools that read; a
-reseller's, those about their customers. Tools that change or remove are
-marked so, for the client to ask first.
+settings). A token gets the tools it may use: one that may only read, those
+that read; an admin's, those of what they may do; a reseller's, those about
+their customers. Tools that change or remove are marked so, for the client to
+ask first.
 
 ## Telegram alerts
 
 *Settings*, *Telegram alerts*: the owner makes a bot with @BotFather and
-gives the panel its token; then each one, the owner and every reseller,
-links their own Telegram with one tap and is told there, in the page's
+gives the panel its token; then each one, the owner, every admin and every
+reseller, links their own Telegram with one tap and is told there, in the page's
 language, what needs their attention: a server that stops answering for
 three minutes and comes back, a customer near the end of their time or
 quota (three days, or a tenth of it, left) and at it, a reseller's credit
 nine-tenths given, a server's disk nine-tenths full, a new version. Each is
 told once; the owner can turn each kind off, and have each day's backup
-sent to them as a file. A reseller is told of their own customers and
-credit alone.
+sent to them as a file. An admin who may see the servers is told of those; a
+reseller, of their own customers and credit alone.
 
-The bot answers too. The owner and resellers ask it of their servers and
-customers and change them from it, with the page's rules: `/status`,
+The bot answers too. The owner, admins and resellers ask it of their servers
+and customers and change them from it, with the page's rules: `/status`,
 `/find NAME`, `/days NAME N`, `/gb NAME N`, `/on NAME`, `/off NAME`,
 `/new NAME GB DAYS`, `/link NAME`. Customers link their Telegram from their
 own page (*Follow your account in Telegram*) and ask it what is left
@@ -573,7 +626,9 @@ more, and then it can be updated from the page.
 *Settings*, *Backup* downloads one file with the servers (and the keys to
 reach them), the customers (and theirs), the plans and the resellers, to keep or to move the panel to
 another machine, where *Restore from a file* puts it in place. Keep it like a
-password. The panel also makes one every day by itself, in `backups/` beside
+password. The super admin and the admins are not in it: a panel on another
+machine has a super admin of its own, who makes the admins again. The panel
+also makes one every day by itself, in `backups/` beside
 its configuration, and keeps the last 14, each downloaded from the same
 place.
 
@@ -602,8 +657,9 @@ novra-panel uninstall [-purge] [-yes]
 The configuration is `/etc/novra-panel/config.json`: where the page answers,
 its secret path (`base_path`), its certificate (`panel.crt`, `panel.key`, or
 one from Let's Encrypt in `certs/`, read again as it is renewed, and removed
-once the page is served with another), the one who signs in (a bcrypt hash of
-the password), and the file the servers are kept in (`servers.json`); the
+once the page is served with another), the super admin and the admins (a bcrypt
+hash of each password, and what each may do), and the file the servers are kept
+in (`servers.json`); the
 customers, resellers, plans and what was used
 each day are in a database beside it, `panel.db` (SQLite), in which each
 change writes what changed alone. A panel that kept them in
@@ -617,8 +673,10 @@ another address.
 
 - Signing in: wrong passwords from one address make it wait, longer each
   time; a sign-in lasts a week unused, and a new password ends every other.
-  A reseller reaches what is about their own customers alone; everything
-  else answers them 403.
+  A reseller reaches what is about their own customers alone, and an admin what
+  was turned on for them; everything else answers 403. What each request wants
+  stands in one table (`internal/panel/routes.go`); one that wants nothing that
+  is said there is the super admin's alone.
 - Behind Cloudflare, an address is the visitor's own, as Cloudflare says it
   (`CF-Connecting-IP`, believed from Cloudflare's addresses alone): one
   visitor's wrong passwords make no one else wait. Fail2ban works in the
