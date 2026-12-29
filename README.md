@@ -567,6 +567,15 @@ the app a link for each of the customer's servers, named as the panel names
 the server, which the app shows together, as a group with the customer's
 name, so that one can be chosen, or the best found by pinging them.
 
+A server that does not answer stays in it, and on the page, in the bot and in
+the API, with the link it gave last: the panel keeps the link of each customer
+on each server, and asks for them again when a server's ways change. So a
+server that is off for a while is not lost from the app, which deletes those
+its subscription does not give any more, and with them what its user chose of
+their ways. One that the customer was taken off, or that was taken out of the
+panel, leaves at once. After a new key no link with the one before is given,
+and a server that was off then is told the new key as soon as it answers.
+
 A link that is copied or scanned, here, in the panel or from the bot, is a
 short one: the same ways in about half the characters, so that its QR code is
 read easily. Apps before v0.79.0 cannot read it; the subscription and the
