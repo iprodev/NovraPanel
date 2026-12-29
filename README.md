@@ -626,7 +626,9 @@ CDN way, a name not proxied at Cloudflare, an SSL mode that does not fit
 (525, 526), an origin port Cloudflare cannot reach, WebSockets off; for a DNS
 way, an NS record that is missing or points elsewhere: on each way's line. A server on the panel's
 own machine is tried from inside it, which a firewall at the provider does not
-stop: try it from a phone too.
+stop: try it from a phone too. The ways of scrambled TCP and scrambled QUIC are
+tried as the apps from v0.92.0 on speak them: of a server before v0.79.0 they are
+said not to answer until it is brought up to date.
 
 ## Updates
 
