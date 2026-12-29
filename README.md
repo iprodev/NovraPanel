@@ -225,10 +225,16 @@ given the way moves to one by itself when its own stops answering three
 times in a row, keeping its old names so the links people have go on
 working. A way can be copied to other servers.
 
-The subscription settings take a support link and an announcement, which
-the Novra app and the customer's page show (Support-Url and Announce, as
-other apps read them too), the panel's and each reseller's own; and how
-often one address may open customers' pages and subscriptions a minute.
+The subscription settings take a name, an icon, a support link and an
+announcement, which the Novra app and the customer's page show (Support-Url
+and Announce, as other apps read them too), the panel's and each reseller's
+own; and how often one address may open customers' pages and subscriptions a
+minute. The icon can be any picture the browser opens, SVG too, of any size up
+to 5 MB: the browser itself makes it a PNG of 192 by 192 pixels and at most
+100 KB, and only that reaches the panel. A subscription's answer only names it
+(`Novra-Icon`, the first 32 digits of its SHA-256), and the picture is at the
+subscription's address with `/icon` at the end: apps (Novra v0.92.0 or newer)
+fetch it once, and again when it is another.
 
 ## Admins
 
@@ -633,7 +639,8 @@ more, and then it can be updated from the page.
 ## Backup
 
 *Settings*, *Backup* downloads one file with the servers (and the keys to
-reach them), the customers (and theirs), the plans and the resellers, to keep or to move the panel to
+reach them), the customers (and theirs), the plans, the resellers and the
+subscription settings with their icons, to keep or to move the panel to
 another machine, where *Restore from a file* puts it in place. Keep it like a
 password. The super admin and the admins are not in it: a panel on another
 machine has a super admin of its own, who makes the admins again. The panel
